@@ -86,8 +86,8 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     const savedQuat = camera.quaternion.clone();
     const savedAspect = camera.aspect;
 
-    camera.position.set(0.06, 0.52, 0.48);
-    camera.lookAt(0.02, 0.12, -0.05);
+    camera.position.set(0.05, 0.65, 0.66);
+    camera.lookAt(0.03, 0.16, -0.04);
     camera.aspect = 984 / 720;
     camera.updateProjectionMatrix();
     renderer.render(rig.scene, camera);
@@ -107,11 +107,12 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     } catch (_) {}
     ctx.restore();
 
-    // Restore runtime camera immediately
+    // Restore runtime camera immediately and re-render background portrait frame
     camera.position.copy(savedPos);
     camera.quaternion.copy(savedQuat);
     camera.aspect = savedAspect;
     camera.updateProjectionMatrix();
+    renderer.render(rig.scene, camera);
 
     // Frame stroke
     ctx.save();
