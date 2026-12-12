@@ -1,3 +1,4 @@
+import { ColorManagement } from 'three';
 import { createBus } from './bus.js';
 import { createStorage } from './storage.js';
 import { decodeAllAssets } from './decodeAssets.js';
@@ -25,6 +26,7 @@ function showBootError() {
 }
 
 async function boot() {
+  ColorManagement.enabled = false;
   const canvas = document.getElementById('stage');
   if (!canvas) return;
 

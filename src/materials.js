@@ -24,7 +24,7 @@ export function createSteelMaterial(opts) {
       uLowQuality: { value: (opts && opts.lowQuality) ? 1.0 : 0.0 },
       uCenter: { value: center.clone() },
       uOffset: { value: new Vector3(0, 0, 0) },
-      uBaseColor: { value: new Color(isRadial ? 0xc9c8c4 : 0xc2c1bd) }
+      uBaseColor: { value: new Color(isRadial ? 0xbfc4c8 : 0xb9bec2) }
     },
     vertexShader: `
       precision mediump float;
@@ -138,7 +138,7 @@ export function createSteelMaterial(opts) {
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
         vec3 base = uBaseColor * (0.95 + 0.05 * brushTex) * (0.985 + 0.03 * grain);
         vec3 col = base * (ambient + NdotL * 0.46)
-                 + vec3(1.0, 0.97, 0.92) * (min(spec1, 1.0) * 0.30 + min(spec2, 1.0) * 0.22)
+                 + vec3(1.0, 0.97, 0.92) * (min(spec1, 1.0) * 0.44 + min(spec2, 1.0) * 0.28)
                  + uCoolSide * fresnel * 0.12;
 
         // Subtle vignette on tabletop edges

@@ -4,7 +4,7 @@ import {
   Texture,
   LinearFilter,
   ClampToEdgeWrapping,
-  SRGBColorSpace
+  NoColorSpace
 } from 'three';
 
 function decodeBase64ToBytes(b64) {
@@ -125,9 +125,7 @@ export function loadTexture(url, srgb) {
   tex.wrapT = ClampToEdgeWrapping;
   tex.generateMipmaps = false;
   tex.flipY = true;
-  if (srgb !== false) {
-    tex.colorSpace = SRGBColorSpace;
-  }
+  tex.colorSpace = NoColorSpace;
 
   const img = new Image();
   img.onload = function onLoad() {
