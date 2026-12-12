@@ -178,7 +178,7 @@ def run(built, place, meta, cam_info, BUILD, RENDERS, PUB, extra):
             o.hide_render = n not in names
 
     # ---------------- poster (exact runtime camera)
-    show(set(built) | {'bg'})
+    show((set(built) - {'spoon_food'}) | {'bg'})
     set_cam_runtime()
     sc.render.resolution_x, sc.render.resolution_y = 360, 640
     sc.render.filepath = os.path.join(BUILD, 'poster_raw.png'); bpy.ops.render.render(write_still=True)

@@ -459,7 +459,7 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       jitterTimer = Math.max(0, jitterTimer - dt);
       meshes.spoon.position.x += (Math.random() - 0.5) * 0.004;
     }
-    meshes.spoon.rotation.set(0, 0, swayAngle);
+    meshes.spoon.rotation.set(0, anchors.spoonRestYaw || -0.6435, swayAngle);
 
     // Frog head gaze
     frog.setLookTarget(spoonPos, state === 'ANTICIPATION');

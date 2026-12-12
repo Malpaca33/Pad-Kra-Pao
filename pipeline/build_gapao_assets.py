@@ -23,7 +23,8 @@ TAU = 2 * math.pi
 # ------------------------------------------------------------------ camera / layout
 FOV, PITCH, ASPECT = 32.0, 52.0, 390.0 / 844.0
 tanV = math.tan(math.radians(FOV / 2)); tanH = tanV * ASPECT
-D = 0.26 / (0.46 * 2 * tanH)
+PL_X, ST_X = -0.160, 0.170  # plates spread so steel gap >= 0.06W (spec centres overlap with true sizes)
+D = ((ST_X + 0.15) - (PL_X - 0.1325)) / 0.92 / (2 * tanH)
 sp, cp = math.sin(math.radians(PITCH)), math.cos(math.radians(PITCH))
 CF = np.array([0, -sp, -cp]); CU = np.array([0, cp, -sp]); CR = np.array([1.0, 0, 0]); CC = -CF * D
 
@@ -158,7 +159,7 @@ def main():
 
     # ---- layout from the runtime camera
     wp = lambda sx, sy: ray(sx, sy)
-    pl_pos = wp(0.30, 0.55); st_pos = wp(0.72, 0.58); bx_pos = wp(0.45, 0.76); sp_pos = wp(0.80, 0.89)
+    pl_pos = wp(0.30, 0.55); st_pos = wp(0.72, 0.58); pl_pos[0] = PL_X; st_pos[0] = ST_X; bx_pos = wp(0.45, 0.76); sp_pos = wp(0.80, 0.89)
     st_yaw, bx_yaw, sp_yaw = 0.0, -0.05, -math.atan2(0.6, 0.8)
     # frog placement: mouth at (0.56W, 0.30H); faces left-down
     fyaw = math.asin(-0.45)

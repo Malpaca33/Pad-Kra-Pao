@@ -266,37 +266,38 @@ export function createFoodMaterial(opts) {
         vec3 pos = position;
         float hidden = 0.0;
 
-        if (foodType < 0.5) {
-          // Rice: 8 portions
+        if (foodType > 0.5 && foodType < 1.5) {
+          // 1 = Rice: 8 angular sectors (10..17)
           float fill = plateIdx < 0.5 ? uRiceFill.x : uRiceFill.y;
           float thresh = pIdx / 8.0;
           if (fill <= thresh + 0.001) {
             hidden = 1.0;
             pos.y = -0.5;
           } else {
-            pos.y *= (0.45 + 0.55 * fill);
+            pos.y *= (0.52 + 0.48 * fill);
           }
-        } else if (foodType < 1.5) {
-          // Meat: 8 portions
+        } else if (foodType > 1.5 && foodType < 2.5) {
+          // 2 = Meat: 8 angular sectors (20..27)
           float fill = plateIdx < 0.5 ? uMeatFill.x : uMeatFill.y;
           float thresh = pIdx / 8.0;
           if (fill <= thresh + 0.001) {
             hidden = 1.0;
             pos.y = -0.5;
           } else {
-            pos.y *= (0.50 + 0.50 * fill);
+            pos.y *= (0.55 + 0.45 * fill);
           }
-        } else if (foodType < 2.5) {
-          // Egg white: 3 portions
+        } else if (foodType > 2.5 && foodType < 3.5) {
+          // 3 = Egg white: 3 portions (30..32)
           float fill = plateIdx < 0.5 ? uEggFill.x : uEggFill.y;
-          if (fill <= 0.01) {
+          float thresh = pIdx / 3.0;
+          if (fill <= thresh + 0.001) {
             hidden = 1.0;
             pos.y = -0.5;
           } else {
-            pos.y *= (0.60 + 0.40 * fill);
+            pos.y *= (0.62 + 0.38 * fill);
           }
-        } else {
-          // Cucumber: 3 individual slices (pIdx 0, 1, 2)
+        } else if (foodType > 3.5) {
+          // 4 = Cucumber: 3 individual slices (40..42)
           vec3 cm = plateIdx < 0.5 ? uCucMask0 : uCucMask1;
           float vis = pIdx < 0.5 ? cm.x : (pIdx < 1.5 ? cm.y : cm.z);
           if (vis < 0.5) {
@@ -346,17 +347,17 @@ export function createFoodMaterial(opts) {
         float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
         vec3 ambient = mix(uCoolSide, uWarmTop, hemi) * 0.56;
 
-        // Subtle oil sheen on spicy minced pork (foodType == 1)
+        // Subtle oil sheen on spicy minced pork (foodType == 2)
         float oilSheen = 0.0;
-        if (vFoodType > 0.5 && vFoodType < 1.5) {
+        if (vFoodType > 1.5 && vFoodType < 2.5) {
           oilSheen = pow(max(dot(N, H), 0.0), 28.0) * 0.24;
         }
 
-        // Extra-juicy runny egg yolk spread over rice & egg white when poked
+        // Extra-juicy runny egg yolk spread over rice, meat & egg white when poked
         float spread = vPlateIdx < 0.5 ? uYolkSpread.x : uYolkSpread.y;
         vec3 yolkCol = vec3(0.97, 0.65, 0.09);
         float yolkWetSpec = 0.0;
-        if (spread > 0.005 && vFoodType < 2.5) {
+        if (spread > 0.005 && vFoodType < 3.5) {
           vec3 yc = vPlateIdx < 0.5 ? uYolkCenter0 : uYolkCenter1;
           vec2 d = vWorldPos.xz - yc.xz;
           float ang = atan(d.y, d.x);
@@ -412,24 +413,24 @@ export function createYolkGlossMaterial(opts) {
         float hidden = 0.0;
         vec3 offset = vec3(0.0);
 
-        if (aPortion < 0.5) {
-          // Plate 0 yolk
+        if (aPortion > 55.0 && aPortion < 100.0) {
+          // 60 = Plate 0 yolk
           offset = uPlateOffset0;
           if (uEggFill.x <= 0.01) { hidden = 1.0; pos.y = -0.5; }
           else {
             float b = uYolkBurst.x;
-            pos.y *= mix(1.0, 0.35, b);
+            pos.y = mix(pos.y, 0.044, b * 0.65);
           }
-        } else if (aPortion < 1.5) {
-          // Plate 1 yolk
+        } else if (aPortion >= 100.0) {
+          // 160 = Plate 1 yolk
           offset = uPlateOffset1;
           if (uEggFill.y <= 0.01) { hidden = 1.0; pos.y = -0.5; }
           else {
             float b = uYolkBurst.y;
-            pos.y *= mix(1.0, 0.35, b);
+            pos.y = mix(pos.y, 0.038, b * 0.65);
           }
         } else {
-          // Curry sauce in box
+          // 50 = Curry sauce in box
           offset = uBoxOffset;
           if (uCurryFill <= 0.01) { hidden = 1.0; pos.y = -0.5; }
           else { pos.y *= (0.45 + 0.55 * uCurryFill); }
@@ -594,14 +595,14 @@ export function createFrogBodyMaterial(opts) {
         pos.z += color.r * uMouthOpen * 0.008;
         pos += nrm * (color.g * uCheekPuff * 0.016);
         if (color.b > 0.05) {
-          float eyeMidY = 0.245;
+          float eyeMidY = 0.280;
           pos.y = mix(pos.y, eyeMidY + (pos.y - eyeMidY) * uEyeScaleY, color.b);
         }
 
-        // Head yaw & pitch (smoothly weighted above neck y=0.14)
-        float headW = smoothstep(0.13, 0.21, pos.y);
+        // Head yaw & pitch (smoothly weighted above neck y=0.21)
+        float headW = smoothstep(0.18, 0.24, pos.y);
         if (headW > 0.001) {
-          vec3 pivot = vec3(0.0, 0.16, 0.0);
+          vec3 pivot = vec3(0.0, 0.21, 0.013);
           vec3 rel = pos - pivot;
           rel.yz = rot2(uHeadPitch * headW) * rel.yz;
           rel.xz = rot2(uHeadYaw * headW) * rel.xz;
@@ -694,21 +695,22 @@ export function createFrogEyesMouthMaterial(frogBodyUniforms) {
       void main() {
         vec3 pos = position;
         vec3 nrm = normal;
-        vIsMouth = step(0.5, color.r);
+        // pupils have B=255 (1.0), mouth disc has RGB=0
+        vIsMouth = 1.0 - step(0.5, color.b);
 
         if (vIsMouth > 0.5) {
           // Oral cavity disc scales open with uMouthOpen
           float s = 0.15 + 0.85 * uMouthOpen;
-          pos.y = mix(0.20, pos.y, s);
+          pos.y = mix(0.276, pos.y, s);
           if (uMouthOpen < 0.04) pos.y = -0.5;
         } else {
-          float eyeMidY = 0.245;
+          float eyeMidY = 0.280;
           pos.y = eyeMidY + (pos.y - eyeMidY) * uEyeScaleY;
         }
 
-        float headW = smoothstep(0.13, 0.21, pos.y);
+        float headW = smoothstep(0.18, 0.24, pos.y);
         if (headW > 0.001) {
-          vec3 pivot = vec3(0.0, 0.16, 0.0);
+          vec3 pivot = vec3(0.0, 0.21, 0.013);
           vec3 rel = pos - pivot;
           rel.yz = rot2(uHeadPitch * headW) * rel.yz;
           rel.xz = rot2(uHeadYaw * headW) * rel.xz;
@@ -847,7 +849,8 @@ export function createShadowMaterial(opts) {
       void main() {
         float a = 0.0;
         if (uHasMap > 0.5) {
-          a = texture2D(uMap, vUv).a * 0.42;
+          // Shadow cell stores opacity in R channel
+          a = texture2D(uMap, vUv).r * 0.55;
         } else {
           float d = length(vUv - vec2(0.5)) * 2.0;
           a = (1.0 - smoothstep(0.25, 1.0, d)) * 0.34;

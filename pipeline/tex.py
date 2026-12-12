@@ -216,22 +216,43 @@ def build_plate_atlas(photo):
     return A, clean
 
 
-def wrap_strip(front, back, w, h):
-    """orthographic-to-cylinder wrap: u = theta/2pi (theta=0 at +x, front faces +z at 90 deg)."""
+def _spans(img, thr=0.92):
+    lum = img.mean(-1)
+    m = lum < thr
+    H, W = m.shape
+    left = np.where(m.any(1), m.argmax(1), 0).astype(float)
+    right = np.where(m.any(1), W - 1 - m[:, ::-1].argmax(1), W - 1).astype(float)
+    k = np.ones(15) / 15
+    pad = lambda a: np.convolve(np.pad(a, 7, mode='edge'), k, mode='valid')
+    left, right = pad(left), pad(right)
+    bad = (right - left) < 0.25 * W
+    left[bad] = 0; right[bad] = W - 1
+    return left, right
+
+
+def wrap_strip(front, back, w, h, fit=False):
+    """orthographic-to-cylinder wrap: u = theta/2pi (theta=0 at +x, front faces +z at 90 deg).
+    fit=True remaps each source row to its silhouette span (removes white photo background at the sides)."""
     cols = np.arange(w)
     th = (cols + 0.5) / w * 2 * math.pi
     out = np.zeros((h, w, 3))
     fh, fw = front.shape[:2]
     bh, bw = back.shape[:2]
     ys_f, ys_b = (np.arange(h) + 0.5) / h * fh, (np.arange(h) + 0.5) / h * bh
+    if fit:
+        lf, rf = _spans(front); lb, rb = _spans(back)
+        lf, rf = lf[ys_f.astype(int)], rf[ys_f.astype(int)]
+        lb, rb = lb[ys_b.astype(int)], rb[ys_b.astype(int)]
+    else:
+        lf = lb = np.zeros(h); rf = np.full(h, fw - 1.0); rb = np.full(h, bw - 1.0)
     for j in range(w):
         c = math.cos(th[j])
         if math.sin(th[j]) >= 0:
-            sx = (0.5 + 0.5 * c) * fw
-            out[:, j] = bilin(front, np.full(h, sx), ys_f)
+            fr = 0.5 + 0.5 * c
+            out[:, j] = bilin(front, lf + fr * (rf - lf), ys_f)
         else:
-            sx = (0.5 - 0.5 * c) * bw
-            out[:, j] = bilin(back, np.full(h, sx), ys_b)
+            fr = 0.5 - 0.5 * c
+            out[:, j] = bilin(back, lb + fr * (rb - lb), ys_b)
     return out
 
 
@@ -245,9 +266,9 @@ def shadow_cell(n=80):
 def build_props_atlas(bill_f, bill_b, chili_f, chili_b, tin_f, tin_b, lime_f, lime_b):
     A = np.ones((PROPS_H, PROPS_W, 3)) * 0.5
     put(A, PROPS['bill_f'], resize(bill_f, 256, 118)); put(A, PROPS['bill_b'], resize(bill_b, 256, 118))
-    put(A, PROPS['chili'], wrap_strip(chili_f, chili_b, 256, 272))
+    put(A, PROPS['chili'], wrap_strip(chili_f, chili_b, 256, 272, fit=True))
     put(A, PROPS['tin'], wrap_strip(tin_f, tin_b, 256, 112))
-    put(A, PROPS['lime'], wrap_strip(lime_f, lime_b, 256, 288))
+    put(A, PROPS['lime'], wrap_strip(lime_f, lime_b, 256, 288, fit=True))
     pal = paint_palette(PROPS_PAL_RGB, 16, 256, 16)
     A[400:400 + pal.shape[0], 256:512] = pal
     put(A, PROPS['shadow'], shadow_cell(80))

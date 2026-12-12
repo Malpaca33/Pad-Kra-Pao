@@ -147,14 +147,12 @@ export function createFoodSystem(rig, bus) {
 
   function findNearestBall(g) {
     let best = -1;
-    let bestD = 0.045;
+    let bestD = 0.048;
+    const balls = anchors.curryBalls;
     for (let i = 0; i < 6; i++) {
       if (curryBalls[i] < 0.5) continue;
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const bx = anchors.curryBox.x + (col - 1) * 0.046;
-      const bz = anchors.curryBox.z + (row - 0.5) * 0.044;
-      const d = Math.hypot(g.x - bx, g.z - bz);
+      const bp = balls[i];
+      const d = Math.hypot(g.x - bp.x, g.z - bp.z);
       if (d < bestD) {
         bestD = d;
         best = i;
@@ -225,8 +223,12 @@ export function createFoodSystem(rig, bus) {
   }
 
   function hitTestProp(g) {
-    if (Math.hypot(g.x - anchors.propStand.x, g.z - anchors.propStand.z) < 0.075) return 0; // stand
-    if (Math.hypot(g.x - anchors.propBill.x, g.z - anchors.propBill.z) < 0.085) return 1; // 50000 bill
+    const pivots = anchors.propPivots || [anchors.propStand, anchors.propBill];
+    for (let i = 0; i < pivots.length; i++) {
+      const p = pivots[i];
+      const r = i === 1 ? 0.075 : 0.065;
+      if (Math.hypot(g.x - p.x, g.z - p.z) < r) return i;
+    }
     return -1;
   }
 

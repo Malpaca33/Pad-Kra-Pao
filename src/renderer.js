@@ -22,14 +22,11 @@ export function createRenderer(canvas, metaCamera) {
 
   const baseTarget = new Vector3(
     metaCamera && metaCamera.target ? metaCamera.target[0] : 0.0,
-    metaCamera && metaCamera.target ? metaCamera.target[1] : 0.03,
-    metaCamera && metaCamera.target ? metaCamera.target[2] : 0.05
+    metaCamera && metaCamera.target ? metaCamera.target[1] : 0.0,
+    metaCamera && metaCamera.target ? metaCamera.target[2] : 0.0
   );
-  const basePos = new Vector3(
-    metaCamera && metaCamera.pos ? metaCamera.pos[0] : 0.0,
-    metaCamera && metaCamera.pos ? metaCamera.pos[1] : 1.05,
-    metaCamera && metaCamera.pos ? metaCamera.pos[2] : 0.87
-  );
+  const camPosArr = (metaCamera && (metaCamera.position || metaCamera.pos)) || [0.0, 1.6807, 1.3131];
+  const basePos = new Vector3(camPosArr[0], camPosArr[1], camPosArr[2]);
   const baseDir = basePos.clone().sub(baseTarget);
   const baseDist = baseDir.length();
   baseDir.normalize();

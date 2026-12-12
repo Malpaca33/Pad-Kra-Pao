@@ -29,3 +29,5 @@
 - 重建：`Blender --background --factory-startup --python pipeline/build_gapao_assets.py && python3 pipeline/pack_assets.py && node pipeline/verify_assets.mjs`
 - 渲染：`pipeline/renders/asset_sheet.png`、`public/assets/poster.webp`（运行时机位 FOV32°/俯角52°，360×640，奶蛙嘴 (0.56W,0.30H)）
 - 世界坐标网格：table / food_batch / yolk_curry_gloss / curry_balls / table_props / contact_shadows；局部坐标网格（原点底面中心，靠 `meta.anchors` 摆放）：plate_*、curry_box、frog_*、spoon、spoon_food
+
+- 修订（verifier #6）：陶盘/钢盘 X 锚点拉开为 -0.160/+0.170（净缝 0.0525 m ≈ 0.079W，相机距离按内容宽 0.92W 重解为 2.5123 m），海报勺内食物已隐藏，酸柑水/甜辣酱贴图已按轮廓归一去白边；assets.js gzip 159496 B，贴图 79112 B，poster 19286 B。
