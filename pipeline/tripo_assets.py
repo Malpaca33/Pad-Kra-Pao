@@ -61,7 +61,7 @@ def sectors(pos_y, c, n):
 # ------------------------------------------------------------------ dishes
 DISH_CFG = {
     0: dict(file=F_DISH1, slot='dish1', scale=0.26, zf=0.232, k=0.5, tgt=dict(plate=600, rice=280, meat=340, egg=320, cuc=80, yolk=120)),
-    1: dict(file=F_DISH2, slot='dish2', scale=0.30, zf=0.062, k=1.0, tgt=dict(plate=600, rice=280, meat=380, egg=320, cuc=80, yolk=120)),
+    1: dict(file=F_DISH2, slot='dish2', scale=0.30, zf=0.062, k=1.0, tgt=dict(plate=1000, rice=380, meat=450, egg=380, cuc=90, yolk=130)),
 }
 
 
@@ -77,7 +77,7 @@ def process_dish(which):
     yc_w = yc.copy(); yc_w[2] = zf * k + (yc[2] - zf)
     base = 100 * which
     parts = {}
-    plate_d = tripo.decimate(tripo.sub(d, cls == 0), cfg['tgt']['plate'], crease=55)
+    plate_d = tripo.decimate(tripo.sub(d, cls == 0), cfg['tgt']['plate'], crease=80)
     parts['plate'] = to_part(plate_d, 'main', cfg['slot'], sc)
     food = []
     zones = {}
@@ -181,7 +181,7 @@ def process_spoon_stand():
     h = P[:, 2].max() - P[:, 2].min(); s2 = 0.115 / h
     c2 = np.array([(P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2, P[:, 2].min()])
     dt['pos'] = P - c2
-    dec = tripo.decimate(dt, 700, crease=55)
+    dec = tripo.decimate(dt, 1000, crease=70)
     out['stand'] = to_part(dec, 'props', 'standspoon', s2)
     return out
 
@@ -230,6 +230,13 @@ def process_pack():
         slot[y0:y0 + h, x0:x0 + w] = strip
         dec = tripo.decimate(dd, Tg[nm], crease=50)
         cd = tripo.cyl_uv(dec, zh, (PACK_RECT[nm][0] + 512, PACK_RECT[nm][1], w, h))
+        # flat lid: collapse the top-cap UVs onto one texel (median of the strip's top row) so no streaks
+        rmax = np.hypot(cd['pos'][:, 0], cd['pos'][:, 1]).max()
+        cap = (cd['pos'][:, 2] > 0.985 * zh) & (np.hypot(cd['pos'][:, 0], cd['pos'][:, 1]) < 0.9 * rmax)
+        med = np.median(strip[0], axis=0)
+        cx_, cy_ = x0 + w // 2, y0 + 1
+        slot[cy_ - 1:cy_ + 2, cx_ - 2:cx_ + 3] = med
+        cd['uv'][cap] = [(PACK_RECT[nm][0] + 512 + w // 2 + 0.5) / AW, 1 - (y0 + 1.5) / AH]
         part = Part(zup2y(cd['pos'] * s), cd['tris'], cd['uv'], nrm=zup2y(cd['nrm']))
         out[nm] = dict(part=part, tilt=tilt, scale=s, vol=vol_proxy(part.pos, H[nm]), dia=float(2 * np.percentile(np.hypot(part.pos[:, 0], part.pos[:, 2]), 97)))
     TEX[('props', 'pack')] = slot

@@ -40,20 +40,20 @@ def pack_mesh(name):
     mn = [min(pos[k::3]) for k in range(3)]
     mx = [max(pos[k::3]) for k in range(3)]
     span0 = [max(mx[k] - mn[k], 1e-6) for k in range(3)]
-    span = [s_ * 65535.0 / 65520.0 for s_ in span0]  # 12-bit lattice (low 4 bits zero => gzip friendly); decoder span compensates
+    span = [s_ * 65535.0 / 65504.0 for s_ in span0]  # 11-bit lattice (low 5 bits zero => gzip friendly); decoder span compensates
     buf = bytearray()
     q = []
     for i in range(v):
         for k in range(3):
-            q.append((int(round((pos[i * 3 + k] - mn[k]) / span0[k] * 4095)) << 4) - 32768)
+            q.append((int(round((pos[i * 3 + k] - mn[k]) / span0[k] * 2047)) << 5) - 32768)
     buf += struct.pack('<%dh' % len(q), *q)
     on = []
     for i in range(v):
-        a_, b_ = oct_enc(nrm[i * 3:i * 3 + 3]); on += [a_ // 2 * 2, b_ // 2 * 2]
+        a_, b_ = oct_enc(nrm[i * 3:i * 3 + 3]); on += [a_ // 4 * 4, b_ // 4 * 4]
     buf += struct.pack('<%db' % len(on), *on)
     if len(buf) % 2:
         buf += b'\x00'
-    buf += struct.pack('<%dH' % (v * 2), *[int(round(min(max(u, 0.0), 1.0) * 8191)) << 3 | 0 for u in uv])
+    buf += struct.pack('<%dH' % (v * 2), *[int(round(min(max(u, 0.0), 1.0) * 4095)) << 4 for u in uv])
     has_color = d.get('col') is not None
     has_attr = (not has_color) and d.get('attr') is not None
     if has_color:
@@ -93,7 +93,7 @@ def main():
         foodSlots=dict(dish1=[0, 0, 512, 512], dish2=[512, 0, 512, 512], curry=[0, 512, 512, 512], frog=[512, 512, 512, 512]),
         propsSlots=dict(standspoon=[0, 0, 512, 512], packCarnation=[512, 0, 256, 128], packChili=[512, 128, 256, 256], packLime=[768, 0, 256, 256],
                         billFront=[0, 512, 256, 118], billBack=[0, 630, 256, 118], shadow=[512, 512, 80, 80], paletteOrigin=[512, 620]),
-        quantisation='pos 12-bit lattice in Int16 (low 4 bits zero, span pre-compensated), uv 13-bit lattice (low 3 bits zero), normals even Int8; decode formulas unchanged')
+        quantisation='pos 11-bit lattice in Int16 (low 5 bits zero, span pre-compensated), uv 12-bit lattice (low 4 bits zero), normals multiples of 4 in Int8; decode formulas unchanged')
     meta['budget'] = dict(totalTris=total_tris, trisByMesh={n: m['tris'] for n, m in meshes.items()})
     js = 'window.__NW_ASSETS=' + json.dumps(dict(meta=meta, meshes=meshes), separators=(',', ':')) + ';\n'
     open(os.path.join(OUT, 'assets.js'), 'w').write(js)
