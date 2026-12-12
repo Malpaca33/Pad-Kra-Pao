@@ -700,7 +700,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     frog.setLookTarget(spoonPos, state === 'ANTICIPATION');
 
     if (pointerDown && spoonEngaged && state !== 'REFILL') {
-      const followZoom = state === 'ANTICIPATION' ? 0.125 : (heldFood ? 0.095 : 0.075);
+      const followZoom = state === 'ANTICIPATION' ? 0.21 : (heldFood ? 0.17 : 0.14);
       rendererRig.setSpoonFocus(spoonPos, followZoom);
     } else {
       rendererRig.setSpoonFocus(null, 0);

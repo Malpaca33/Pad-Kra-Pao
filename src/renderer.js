@@ -52,12 +52,15 @@ export function createRenderer(canvas, metaCamera) {
     const tanV = Math.tan((fov * 0.5) * Math.PI / 180);
     const tanH = tanV * safeAspect;
 
-    const feedDistW = 0.378 / tanH;
-    const feedDistH = 0.396 / tanV;
+    const portraitT = Math.max(0, Math.min(1, (0.95 - safeAspect) / 0.45));
+    const feedHalfW = 0.345 - portraitT * 0.080;
+    const feedDistW = feedHalfW / tanH;
+    const feedDistH = 0.355 / tanV;
     const feedD = Math.max(feedDistW, feedDistH);
 
-    const chatDistW = 0.220 / tanH;
-    const chatDistH = 0.255 / tanV;
+    const chatHalfW = 0.205 - portraitT * 0.040;
+    const chatDistW = chatHalfW / tanH;
+    const chatDistH = 0.225 / tanV;
     const chatD = Math.max(chatDistW, chatDistH);
 
     return { feedD, chatD };
@@ -118,11 +121,17 @@ export function createRenderer(canvas, metaCamera) {
 
   function setSpoonFocus(worldPos, zoomStrength) {
     if (worldPos && zoomStrength > 0) {
-      const dx = Math.max(-0.075, Math.min(0.075, (worldPos.x - feedTarget.x) * 0.22));
-      const dy = Math.max(-0.020, Math.min(0.055, (worldPos.y - feedTarget.y) * 0.18));
-      const dz = Math.max(-0.065, Math.min(0.065, (worldPos.z - feedTarget.z) * 0.18));
+      const aspect = width / Math.max(height, 1);
+      const portraitT = Math.max(0, Math.min(1, (0.95 - aspect) / 0.45));
+      const gainX = 0.35 + portraitT * 0.23;
+      const maxX = 0.14 + portraitT * 0.10;
+      const gainZ = 0.26 + portraitT * 0.10;
+      const maxZ = 0.11 + portraitT * 0.05;
+      const dx = Math.max(-maxX, Math.min(maxX, (worldPos.x - feedTarget.x) * gainX));
+      const dy = Math.max(-0.030, Math.min(0.080, (worldPos.y - feedTarget.y) * 0.25));
+      const dz = Math.max(-maxZ, Math.min(maxZ, (worldPos.z - feedTarget.z) * gainZ));
       spoonFocusTarget.set(feedTarget.x + dx, feedTarget.y + dy, feedTarget.z + dz);
-      spoonZoomTarget = Math.max(0, Math.min(0.18, zoomStrength));
+      spoonZoomTarget = Math.max(0, Math.min(0.26, zoomStrength));
     } else {
       spoonFocusTarget.copy(feedTarget);
       spoonZoomTarget = 0;
@@ -141,7 +150,7 @@ export function createRenderer(canvas, metaCamera) {
       dirty = true;
     }
     if (spoonFocusCur.distanceToSquared(spoonFocusTarget) > 0.0000002) {
-      const kPos = 1 - Math.exp(-dt * 4.2);
+      const kPos = 1 - Math.exp(-dt * 4.8);
       spoonFocusCur.lerp(spoonFocusTarget, kPos);
       if (spoonFocusCur.distanceToSquared(spoonFocusTarget) <= 0.0000002) {
         spoonFocusCur.copy(spoonFocusTarget);
@@ -149,7 +158,7 @@ export function createRenderer(canvas, metaCamera) {
       dirty = true;
     }
     if (Math.abs(spoonZoomCur - spoonZoomTarget) > 0.0003) {
-      const zSpeed = spoonZoomTarget > spoonZoomCur ? 4.8 : 3.4;
+      const zSpeed = spoonZoomTarget > spoonZoomCur ? 5.2 : 3.6;
       const kZoom = 1 - Math.exp(-dt * zSpeed);
       spoonZoomCur += (spoonZoomTarget - spoonZoomCur) * kZoom;
       if (Math.abs(spoonZoomCur - spoonZoomTarget) <= 0.0003) {
