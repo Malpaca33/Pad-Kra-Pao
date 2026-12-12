@@ -65,3 +65,10 @@
 - 实测：三角面 12956｜assets.js gzip 227755 B（≤235 KB）｜贴图 153348 B（≤190 KB）｜poster 20320 B。
 
 - 修订（verifier #21）：钢盘 999 面（crease 80°）、两盘食物面数上调、躺卧支架 1000 面、罐头盖 UV 收拢为单一银色纹素；量化改为 pos 11-bit / uv 12-bit / 法线 4 的倍数（解码公式不变）。实测 三角面 13925｜assets.js gzip 236714 B｜贴图 153322 B｜poster 20344 B。
+
+## 阶段 4 复验（Tripo PBR 升级版，verifier，commit 5ed6634）
+- G1：ZIP **555,037 B（542 KB）**；`audit_artifact.py` dist/zip 均 `PASS: 7 file(s), 0 warning(s)`
+- G2/G3：峰值 calls **14**，triangles **13,847**
+- G4 0 命中；G5 acorn ES2017 0 报错；G6 静态首屏通过；G7 6 态+5 食材贴纸通过；G8 四尺寸零遮挡、0 报错；G9/G10/G11 通过
+- G12：未实测（无真机）
+- 视觉：钢桌回银灰、勺粉/奶蛙黄（ColorManagement 修复）、钢盘平滑；截图 `brain/2ea4b333-.../g8_*.png`
