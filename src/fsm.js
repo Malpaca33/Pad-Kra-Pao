@@ -236,7 +236,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       const best = hits[0];
       if (best.kind === 'frog') {
         frog.triggerPoke();
-        triggerCloseup('poke', 'shy');
+        triggerCloseup('poke', 'happy');
         return;
       }
       if (best.kind === 'lying') {
@@ -440,11 +440,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       prevSpoonGround.copy(initTarget);
     }
 
-    const zoneNow = hit ? hit.zone : null;
-    if (zoneNow !== lastZone && (zoneNow === 'porcelain' || zoneNow === 'steel')) {
-      audio.rimTap(zoneNow === 'steel');
-    }
-    lastZone = zoneNow;
+    lastZone = hit ? hit.zone : null;
 
     const target = resolveSpoonTarget(e.aimX, e.aimY, Boolean(heldFood), Boolean(hit));
     const vx = (target.x - prevSpoonGround.x) * 32;
@@ -740,7 +736,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
           endCloseup();
         } else {
           frog.triggerPoke();
-          triggerCloseup('poke', 'shy');
+          triggerCloseup('poke', 'happy');
         }
         return true;
       }

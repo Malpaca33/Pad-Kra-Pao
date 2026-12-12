@@ -13,6 +13,7 @@ function b64ToArrayBuffer(b64) {
 export function createAudioSystem(initialMuted) {
   let ctx = null;
   let master = null;
+  let warmBus = null;
   let muted = Boolean(initialMuted);
   const activeVoices = [];
   const MAX_VOICES = 14;
@@ -22,6 +23,7 @@ export function createAudioSystem(initialMuted) {
   let samplesDecoded = false;
   let lastEatIdx = -1;
   let lastTalkIdx = -1;
+  let lastScrapeTs = 0;
 
   function decodeSampleClips(c) {
     if (samplesDecoded || !c) return;
@@ -54,10 +56,19 @@ export function createAudioSystem(initialMuted) {
     try {
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.72;
+      master.gain.value = muted ? 0 : 0.74;
+
+      // Global warm lowpass bus for all UI/foley notes so nothing ever sounds metallic or shrill ("叮叮叮")
+      warmBus = ctx.createBiquadFilter();
+      warmBus.type = 'lowpass';
+      warmBus.frequency.value = 1050;
+      warmBus.Q.value = 0.7;
+
       const comp = ctx.createDynamicsCompressor();
+      warmBus.connect(master);
       master.connect(comp);
       comp.connect(ctx.destination);
+
       decodeSampleClips(ctx);
       if (ctx.state === 'suspended') ctx.resume();
       return ctx;
@@ -107,29 +118,30 @@ export function createAudioSystem(initialMuted) {
     return true;
   }
 
-  function playTone(type, f0, f1, dur, gainPeak, delay) {
+  // Warm marimba / wooden kalimba note routed through warmBus (zero piercing high frequencies)
+  function playWarmNote(type, f0, f1, dur, gainPeak, delay) {
     const c = ensureContext();
-    if (!c || !master || muted) return;
+    if (!c || !warmBus || muted) return;
     const t0 = c.currentTime + (delay || 0);
     const osc = c.createOscillator();
     const g = c.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(f0, t0);
     if (f1 && f1 !== f0) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(f1, 20), t0 + dur);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(f1, 28), t0 + dur);
     }
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.008, dur * 0.25));
+    g.gain.linearRampToValueAtTime(gainPeak, t0 + Math.min(0.010, dur * 0.25));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(g);
-    g.connect(master);
+    g.connect(warmBus);
     osc.start(t0);
     trackVoice(osc, t0 + dur + 0.02);
   }
 
   function playFormantChirp(fStart, fPeak, fEnd, dur, gainPeak, delay) {
     const c = ensureContext();
-    if (!c || !master || muted) return;
+    if (!c || !warmBus || muted) return;
     const t0 = c.currentTime + (delay || 0);
     const osc = c.createOscillator();
     const flt = c.createBiquadFilter();
@@ -141,16 +153,16 @@ export function createAudioSystem(initialMuted) {
     osc.frequency.exponentialRampToValueAtTime(Math.max(fEnd, 60), t0 + dur);
 
     flt.type = 'bandpass';
-    flt.frequency.setValueAtTime(fPeak * 1.9, t0);
-    flt.Q.value = 2.6;
+    flt.frequency.setValueAtTime(Math.min(920, fPeak * 1.5), t0);
+    flt.Q.value = 2.0;
 
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.008);
+    g.gain.linearRampToValueAtTime(gainPeak, t0 + 0.010);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
     osc.connect(flt);
     flt.connect(g);
-    g.connect(master);
+    g.connect(warmBus);
     osc.start(t0);
     trackVoice(osc, t0 + dur + 0.02);
   }
@@ -162,7 +174,7 @@ export function createAudioSystem(initialMuted) {
     setMuted(m) {
       muted = Boolean(m);
       if (master && ctx) {
-        master.gain.setValueAtTime(muted ? 0 : 0.72, ctx.currentTime);
+        master.gain.setValueAtTime(muted ? 0 : 0.74, ctx.currentTime);
       }
     },
     isMuted() { return muted; },
@@ -177,97 +189,97 @@ export function createAudioSystem(initialMuted) {
       }
     },
     pickup() {
-      playTone('sine', 2100, 2450, 0.05, 0.09);
+      // Soft warm wooden touch
+      playWarmNote('sine', 240, 310, 0.055, 0.08);
     },
     scrapeRice() {
-      // Clean porcelain spoon clink (no harsh hiss/gas noise)
-      playTone('sine', 1680 + Math.random() * 240, 1420, 0.035, 0.06);
+      const now = performance.now();
+      if (now - lastScrapeTs < 110) return;
+      lastScrapeTs = now;
+      playWarmNote('triangle', 210 + Math.random() * 30, 175, 0.045, 0.055);
     },
     scrapeMeat() {
-      playTone('sine', 1420 + Math.random() * 200, 1180, 0.04, 0.07);
+      const now = performance.now();
+      if (now - lastScrapeTs < 110) return;
+      lastScrapeTs = now;
+      playWarmNote('triangle', 185 + Math.random() * 25, 150, 0.048, 0.06);
     },
-    rimTap(isSteel) {
-      if (isSteel) {
-        playTone('sine', 2900, 2860, 0.24, 0.10);
-        playTone('sine', 4130, 4090, 0.20, 0.06);
-      } else {
-        playTone('sine', 1800, 1740, 0.09, 0.10);
-      }
+    rimTap() {
+      // Gentle muted wooden knock instead of shrill metallic ringing
+      playWarmNote('triangle', 260, 185, 0.065, 0.08);
     },
     pokeYolk() {
-      // Clean cute watery bubble pop (removed low-frequency buzz/gas sound)
-      playTone('sine', 420, 760, 0.075, 0.16, 0);
-      playTone('sine', 680, 980, 0.065, 0.10, 0.035);
+      // Soft round water-drop bloop
+      playWarmNote('sine', 310, 520, 0.085, 0.15, 0);
+      playWarmNote('sine', 440, 620, 0.070, 0.09, 0.035);
     },
     scoopBall() {
-      playTone('triangle', 340, 580, 0.08, 0.14);
+      // Plump bouncy pudding pop
+      playWarmNote('sine', 260, 440, 0.09, 0.14);
     },
     mouthAh() {
-      const base = 480 + Math.random() * 70;
-      playFormantChirp(base, base * 1.40, base * 1.24, 0.085, 0.14, 0);
+      const base = 360 + Math.random() * 45;
+      playFormantChirp(base, base * 1.32, base * 1.16, 0.095, 0.12, 0);
     },
     bite() {
-      // Randomly play one of the 5 cropped clips from 吃饭音效.mp3
       if (playSample(eatBuffers, false, 0.96, 0.94, 1.08, 0.90)) return;
-      playTone('triangle', 360, 220, 0.055, 0.15, 0);
+      playWarmNote('triangle', 300, 190, 0.06, 0.14, 0);
     },
     chew() {
-      // Subtle follow-up random eating clip during chewing
       if (eatBuffers.length && Math.random() < 0.42) {
         playSample(eatBuffers, false, 0.62, 0.95, 1.12, 0.42);
       }
     },
     steam() {
-      // Replaced gas/hiss noise with a tiny spicy sparkle chime
-      playTone('sine', 1180, 1480, 0.06, 0.07, 0);
-      playTone('sine', 1480, 1760, 0.07, 0.06, 0.05);
+      // Keep silent so the real eating sample plays cleanly without any high-pitched ping
     },
     refillSlide() {
-      playTone('sine', 1400, 1760, 0.08, 0.09, 0.05);
-      playTone('sine', 1760, 2100, 0.10, 0.10, 0.16);
+      // Warm marimba fifth interval (C4 -> G4)
+      playWarmNote('triangle', 262, 262, 0.12, 0.11, 0.04);
+      playWarmNote('triangle', 392, 392, 0.16, 0.12, 0.14);
     },
     saveOk() {
-      playTone('triangle', 880, 880, 0.10, 0.15, 0);
-      playTone('triangle', 1320, 1320, 0.13, 0.17, 0.09);
+      // Warm pleasant marimba major chord (F4 -> A4 -> C5)
+      playWarmNote('triangle', 349, 349, 0.14, 0.14, 0);
+      playWarmNote('triangle', 440, 440, 0.15, 0.14, 0.07);
+      playWarmNote('sine', 523, 523, 0.22, 0.15, 0.14);
     },
     payOk() {
-      playTone('triangle', 1046, 1046, 0.09, 0.16, 0);
-      playTone('triangle', 1318, 1318, 0.09, 0.16, 0.08);
-      playTone('triangle', 1568, 1568, 0.12, 0.18, 0.16);
-      playTone('sine', 2093, 2093, 0.18, 0.14, 0.24);
+      // Warm rich acoustic marimba triad (G4 -> B4 -> D5 -> G5 soft)
+      playWarmNote('triangle', 392, 392, 0.13, 0.15, 0);
+      playWarmNote('triangle', 494, 494, 0.13, 0.15, 0.07);
+      playWarmNote('triangle', 587, 587, 0.16, 0.16, 0.14);
+      playWarmNote('sine', 784, 784, 0.24, 0.13, 0.22);
     },
     billSlap(index) {
-      // Clean crisp bill flip + ascending chime (no gas/noise burst)
-      const step = Math.min(index || 0, 7);
-      const scale = [523, 587, 659, 784, 880, 1046, 1175, 1318];
-      const note = scale[step] || 1046;
-      playTone('triangle', 280, 420, 0.045, 0.15, 0);
-      playTone('triangle', note, note * 1.03, 0.12, 0.16, 0.02);
+      // Tactile warm tabletop card thud ("啪!") — zero high-pitched bell scale!
+      const pitchJit = 1 + ((index || 0) % 3) * 0.04;
+      playWarmNote('sine', 148 * pitchJit, 66, 0.065, 0.22, 0);
+      playWarmNote('triangle', 340 * pitchJit, 175, 0.048, 0.14, 0.006);
     },
     coinCollect() {
-      // Satisfying wallet pickup chime when clicking a banknote on the table
-      playTone('triangle', 880, 1175, 0.08, 0.16, 0);
-      playTone('sine', 1318, 1760, 0.14, 0.16, 0.06);
+      // Warm mellow kalimba two-note interval (D4 -> A4)
+      playWarmNote('triangle', 294, 294, 0.11, 0.15, 0);
+      playWarmNote('sine', 440, 440, 0.18, 0.16, 0.065);
     },
     gibberish(syllables) {
-      // Randomly play one of the 5 cropped clips from 机器人拟声说话.wav (00:00-00:11)
       if (playSample(talkBuffers, true, 0.90, 0.94, 1.08, 1.15)) return;
-      const count = Math.max(4, Math.min(8, syllables || 5));
-      const pool = [540, 620, 710, 800, 910];
+      const count = Math.max(4, Math.min(7, syllables || 5));
+      const pool = [340, 390, 440, 490, 540];
       let cursor = 0;
       for (let i = 0; i < count; i++) {
         const base = pool[Math.floor(Math.random() * pool.length)];
-        const dur = 0.055;
-        playFormantChirp(base, base * 1.25, base * 0.95, dur, 0.15, cursor);
-        cursor += dur + 0.018;
+        const dur = 0.06;
+        playFormantChirp(base, base * 1.22, base * 0.96, dur, 0.14, cursor);
+        cursor += dur + 0.02;
       }
     },
     squeak() {
       if (playSample(talkBuffers, true, 0.78, 1.02, 1.14, 0.45)) return;
-      playFormantChirp(620, 960, 760, 0.09, 0.16, 0);
+      playFormantChirp(420, 580, 460, 0.095, 0.14, 0);
     },
     propTap() {
-      playTone('triangle', 480, 620, 0.055, 0.12);
+      playWarmNote('triangle', 320, 230, 0.06, 0.12);
     }
   };
 }

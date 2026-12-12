@@ -67,10 +67,8 @@ function drawReceiptPolygon(ctx, rx, ry, rw, rh, teethCount, toothH) {
 }
 
 function drawBarcode(ctx, x, y, w, h, seedNum) {
-  // Deterministic crisp Code-128 style vertical bar pattern
   const modules = [];
   let s = (seedNum * 2654435761) >>> 0;
-  // Quiet guard left
   modules.push(2, 1, 1, 2, 1, 3);
   let sum = 10;
   while (sum < 168) {
@@ -80,7 +78,6 @@ function drawBarcode(ctx, x, y, w, h, seedNum) {
     modules.push(bar, gap);
     sum += bar + gap;
   }
-  // End guard
   modules.push(3, 1, 1, 2, 2);
   sum += 9;
 
@@ -102,7 +99,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
   const elImg = document.getElementById('card-img');
   const elBtnClose = document.getElementById('btn-card-close');
   const elBtnSave = document.getElementById('btn-save');
-  const elBtnPost = document.getElementById('btn-post');
 
   function setHint(txt) {
     if (elSheet) elSheet.setAttribute('data-hint', txt || '');
@@ -125,14 +121,13 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     const fontSans = '"PingFang SC","Noto Sans SC","Helvetica Neue",Arial,sans-serif';
     const fontMono = '"SF Mono","Menlo","Courier New",monospace,' + fontSans;
 
-    // 1. Vibrant Poster Vermilion Red Backdrop (#D12419)
+    // 1. Vibrant Poster Vermilion Red Backdrop
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, '#D7261B');
     bgGrad.addColorStop(1, '#C51E14');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle poster paper grain
     ctx.fillStyle = 'rgba(255, 246, 234, 0.025)';
     for (let i = 0; i < 240; i++) {
       const gx = (i * 211) % W;
@@ -145,7 +140,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fillStyle = '#FAF6EE';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'center';
-    // Condensed tall transformation matching editorial poster style
     ctx.translate(W * 0.5, 48);
     ctx.scale(0.84, 1.12);
     ctx.font = '900 112px ' + fontImpact;
@@ -164,7 +158,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     const slotW = W - 176;
     const slotH = 104;
 
-    // Slot housing cast shadow onto red wall
     ctx.save();
     ctx.shadowColor = 'rgba(20, 6, 4, 0.42)';
     ctx.shadowBlur = 26;
@@ -180,7 +173,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fill();
     ctx.restore();
 
-    // Specular inner bevel on metal housing
     ctx.save();
     drawRoundRect(ctx, slotX + 3, slotY + 3, slotW - 6, slotH - 6, 15);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
@@ -188,7 +180,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.stroke();
     ctx.restore();
 
-    // Dark recessed paper exit slit
     const slitX = slotX + 64;
     const slitY = slotY + 54;
     const slitW = slotW - 128;
@@ -200,12 +191,11 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     // 4. Crisp Thermal Paper Receipt Emerging from Slit
     const rx = 148;
     const ry = slitY + 7;
-    const rw = W - 296; // 784px
+    const rw = W - 296;
     const rh = 1018;
     const teeth = 26;
     const toothH = 18;
 
-    // Paper drop shadow onto the red poster
     ctx.save();
     ctx.shadowColor = 'rgba(18, 6, 4, 0.36)';
     ctx.shadowBlur = 30;
@@ -219,12 +209,10 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fill();
     ctx.restore();
 
-    // Clip inside paper receipt for internal content & slot exit shadow
     ctx.save();
     drawReceiptPolygon(ctx, rx, ry, rw, rh, teeth, toothH);
     ctx.clip();
 
-    // Realistic slot overhang shadow where paper feeds out of the metal slit
     const exitShadow = ctx.createLinearGradient(0, ry, 0, ry + 56);
     exitShadow.addColorStop(0, 'rgba(22, 17, 15, 0.44)');
     exitShadow.addColorStop(0.45, 'rgba(22, 17, 15, 0.14)');
@@ -232,7 +220,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fillStyle = exitShadow;
     ctx.fillRect(rx, ry, rw, 56);
 
-    // Subtle side curl shading on left/right edges of receipt
     const leftCurl = ctx.createLinearGradient(rx, 0, rx + 36, 0);
     leftCurl.addColorStop(0, 'rgba(30, 24, 20, 0.10)');
     leftCurl.addColorStop(1, 'rgba(30, 24, 20, 0)');
@@ -253,16 +240,15 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.font = '700 22px ' + fontSans;
     drawSpacedText(ctx, 'NAIWA TABLE NO.05', W * 0.5, ry + 64, 5);
 
-    // 6. Poster-Red Hero Graphic Frame with Live 3D Table Snapshot ("NAIWA'S POV")
+    // 6. Poster-Red Hero Graphic Frame with Live 3D Table Snapshot
     const hx = rx + 40;
     const hy = ry + 104;
-    const hw = rw - 80; // 704px
+    const hw = rw - 80;
     const hh = 446;
 
     ctx.fillStyle = '#D12419';
     ctx.fillRect(hx, hy, hw, hh);
 
-    // Top condensed white cutout title inside red hero block
     ctx.save();
     ctx.fillStyle = '#FAF6EE';
     ctx.textAlign = 'center';
@@ -273,7 +259,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fillText("NAIWA'S POV", 0, 0);
     ctx.restore();
 
-    // Capture live 3D table render (including Naiwa, plates & any slapped 6 banknotes!)
     const { renderer, camera } = rendererRig;
     const savedPos = camera.position.clone();
     const savedQuat = camera.quaternion.clone();
@@ -281,8 +266,8 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
 
     const snapX = hx + 22;
     const snapY = hy + 76;
-    const snapW = hw - 44; // 660px
-    const snapH = hh - 134; // 312px
+    const snapW = hw - 44;
+    const snapH = hh - 134;
 
     camera.position.set(0.04, 0.56, 0.68);
     camera.lookAt(0.02, 0.14, -0.05);
@@ -300,14 +285,12 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     } catch (_) {}
     ctx.restore();
 
-    // Restore runtime camera immediately
     camera.position.copy(savedPos);
     camera.quaternion.copy(savedQuat);
     camera.aspect = savedAspect;
     camera.updateProjectionMatrix();
     renderer.render(rig.scene, camera);
 
-    // Bottom dark condensed title inside red hero block
     ctx.fillStyle = '#181412';
     ctx.font = '800 30px ' + fontSans;
     ctx.textAlign = 'left';
@@ -328,7 +311,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     const favName = FOOD_LABELS[favKey] || '嘎抛辣肉末';
     const title = storage.getTitle();
 
-    // Left bold uppercase/Chinese stats + Right 5-Star stamp
     ctx.textAlign = 'left';
     ctx.fillStyle = '#1B1715';
     ctx.font = '800 38px ' + fontSans;
@@ -338,7 +320,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fillStyle = '#4A413B';
     ctx.fillText('本桌偏爱：' + favName, hx + 12, rule1Y + 74);
 
-    // 5-Star geometric rating on the right
     const filledStars = Math.min(5, Math.max(3, 2 + Math.ceil(st.bites / 8) + (st.clears > 0 ? 1 : 0)));
     const starBaseX = hx + hw - 178;
     const starY = rule1Y + 88;
@@ -347,7 +328,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
       drawStar(ctx, starBaseX + i * 36, starY, 14, 6);
     }
 
-    // Monospace date, spent coins & earned title line
     const d = new Date();
     const dayStr = d.getDate() + ' ' + MONTHS_EN[d.getMonth()] + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     const metaY = rule1Y + 128;
@@ -377,12 +357,12 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fillText('FEED NAIWA EVERYDAY', W * 0.5, bcY + 134);
     ctx.font = '700 23px ' + fontSans;
     ctx.fillStyle = '#4A413B';
-    ctx.fillText('小红书搜「嘎抛饭喂奶蛙」一起投喂', W * 0.5, bcY + 166);
+    ctx.fillText('Pad Kra Pao · 嘎抛饭喂奶蛙', W * 0.5, bcY + 166);
     ctx.restore();
 
     ctx.restore(); // End receipt clip
 
-    // 10. Clean White Underlined Poster Signature at Bottom of Red Frame
+    // 10. Clean White Underlined Poster Signature at Bottom
     const footText = 'PAD KRA PAO  ·  NAIWA STREET DINER';
     ctx.fillStyle = '#FAF6EE';
     ctx.font = '800 30px ' + fontSans;
@@ -407,13 +387,13 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
 
     lastDataUrl = renderReceiptDataUrl();
     if (elImg && lastDataUrl) elImg.src = lastDataUrl;
-    setHint('');
+    setHint('点击下方保存，或直接长按图片存相册');
     if (elBtnSave) {
       elBtnSave.classList.remove('is-saved');
-      elBtnSave.textContent = '保存图片';
+      elBtnSave.textContent = '保存战绩卡';
     }
     if (elModal) elModal.classList.add('is-open');
-    if (elBtnPost) elBtnPost.focus();
+    if (elBtnSave) elBtnSave.focus();
   }
 
   function close() {
@@ -427,20 +407,77 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     lastTriggerEl = null;
   }
 
-  function onSaveSuccess() {
+  function dataUrlToBlob(dataUrl) {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    const bin = window.atob(parts[1]);
+    const len = bin.length;
+    const arr = new Uint8Array(len);
+    for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: 'image/jpeg' });
+  }
+
+  function onSaveSuccess(hintMsg, toastMsg) {
     if (elBtnSave) {
       elBtnSave.classList.add('is-saved');
-      elBtnSave.textContent = '已保存';
+      elBtnSave.textContent = '保存成功';
     }
-    setHint('战绩卡已保存到相册');
+    setHint(hintMsg || '战绩卡保存成功');
     audio.saveOk();
+    bus.emit('hud:toast', { text: toastMsg || '战绩卡保存成功', duration: 2600 });
   }
 
   function onFallbackLongPress() {
-    setHint('长按图片保存');
+    setHint('当前内置浏览器请直接长按上方图片保存');
+    bus.emit('hud:toast', { text: '请长按上方战绩卡图片保存到相册', duration: 2800 });
+  }
+
+  function triggerBlobAnchorDownload(blob) {
+    if (!window.URL || typeof window.URL.createObjectURL !== 'function') {
+      onFallbackLongPress();
+      return;
+    }
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'PadKraPao-Naiwa-' + Date.now() + '.jpg';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => { window.URL.revokeObjectURL(url); }, 8000);
+    onSaveSuccess('已保存战绩卡（如在内置浏览器也可长按图片）', '战绩卡保存成功');
+  }
+
+  function triggerBrowserSave() {
+    try {
+      const blob = dataUrlToBlob(lastDataUrl);
+      if (!blob) {
+        onFallbackLongPress();
+        return;
+      }
+      const ua = navigator.userAgent || '';
+      const isIOSOrWeChat = /iPhone|iPad|iPod|MicroMessenger/i.test(ua);
+      if (isIOSOrWeChat && navigator.canShare && typeof File === 'function') {
+        const file = new File([blob], 'PadKraPao-Naiwa.jpg', { type: 'image/jpeg' });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: 'Pad Kra Pao 战绩卡' }).then(() => {
+            onSaveSuccess('战绩卡保存成功', '战绩卡保存成功');
+          }, (err) => {
+            if (err && err.name === 'AbortError') return;
+            triggerBlobAnchorDownload(blob);
+          });
+          return;
+        }
+      }
+      triggerBlobAnchorDownload(blob);
+    } catch (_) {
+      onFallbackLongPress();
+    }
   }
 
   function handleSave() {
+    audio.unlock();
     if (!lastDataUrl) return;
     try {
       const mt = window.xhs && window.xhs.miniTool;
@@ -448,43 +485,20 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
         const res = mt.saveImageToPhotosAlbum({
           filePath: lastDataUrl,
           base64: lastDataUrl,
-          success: onSaveSuccess,
-          fail: onFallbackLongPress
+          success: () => onSaveSuccess('已保存到系统相册', '战绩卡已保存到相册'),
+          fail: triggerBrowserSave
         });
         if (res && typeof res.then === 'function') {
-          res.then(onSaveSuccess, onFallbackLongPress);
+          res.then(() => onSaveSuccess('已保存到系统相册', '战绩卡已保存到相册'), triggerBrowserSave);
         }
         return;
       }
     } catch (_) {}
-    onFallbackLongPress();
-  }
-
-  function handlePost() {
-    if (!lastDataUrl) return;
-    try {
-      const mt = window.xhs && window.xhs.miniTool;
-      if (mt && typeof mt.postNote === 'function') {
-        const st = storage.get();
-        const res = mt.postNote({
-          title: '我给奶蛙喂了 ' + st.bites + ' 口嘎抛饭！',
-          image: lastDataUrl,
-          images: [lastDataUrl],
-          success: onSaveSuccess,
-          fail: onFallbackLongPress
-        });
-        if (res && typeof res.then === 'function') {
-          res.then(onSaveSuccess, onFallbackLongPress);
-        }
-        return;
-      }
-    } catch (_) {}
-    onFallbackLongPress();
+    triggerBrowserSave();
   }
 
   if (elBtnClose) elBtnClose.addEventListener('click', close);
   if (elBtnSave) elBtnSave.addEventListener('click', handleSave);
-  if (elBtnPost) elBtnPost.addEventListener('click', handlePost);
   if (elModal) {
     elModal.addEventListener('click', (e) => {
       if (e.target === elModal) close();

@@ -163,10 +163,11 @@ export function createFrogSystem(rig, bus) {
       talkTimer = Math.max(0, talkTimer - dt);
       talkMouth = (0.5 + 0.5 * Math.sin(time * 24)) * 0.68;
       squash = Math.sin(time * 11) * 0.028;
-      if (talkMood === 'shy' || talkMood === 'spicy') {
-        targetBlush = 0.65;
-      } else if (talkMood === 'happy' || talkMood === 'rich') {
-        targetEye = 0.45;
+      // Only blush when eating spicy meat, never on normal pokes or happy chatter
+      if (talkMood === 'spicy') {
+        targetBlush = 0.72;
+      } else {
+        targetEye = 0.48;
         targetSway = Math.sin(time * 5.8) * (3.8 * Math.PI / 180);
       }
     }
