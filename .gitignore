@@ -1,0 +1,4 @@
+pipeline/build/tile_*.png
+pipeline/build/poster_raw.png
+__pycache__/
+node_modules/

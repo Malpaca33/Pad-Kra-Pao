@@ -1,0 +1,49 @@
+{
+ "atlas_food.webp": 29072,
+ "atlas_plate.webp": 13554,
+ "atlas_props.webp": 29124,
+ "bg.webp": 2118,
+ "poster.webp": 18642,
+ "poster_q": 60,
+ "assets_js_raw": 292944,
+ "assets_js_gzip": 159566,
+ "assets_js_zip": 159664,
+ "total_tris": 14048,
+ "textures_total_no_poster": 73868,
+ "tris": {
+  "table": 66,
+  "plate_porcelain": 1344,
+  "plate_steel": 1152,
+  "curry_box": 640,
+  "food_batch": 2964,
+  "yolk_curry_gloss": 312,
+  "curry_balls": 1344,
+  "frog_body": 2216,
+  "frog_eyes_mouth": 282,
+  "spoon": 1080,
+  "spoon_food": 120,
+  "table_props": 2508,
+  "contact_shadows": 20
+ },
+ "verts": {
+  "table": 49,
+  "plate_porcelain": 831,
+  "plate_steel": 684,
+  "curry_box": 332,
+  "food_batch": 2022,
+  "yolk_curry_gloss": 242,
+  "curry_balls": 888,
+  "frog_body": 1882,
+  "frog_eyes_mouth": 222,
+  "spoon": 700,
+  "spoon_food": 89,
+  "table_props": 1723,
+  "contact_shadows": 40
+ },
+ "budget_ok": {
+  "tris": true,
+  "assets_js": true,
+  "textures": true,
+  "poster": true
+ }
+}

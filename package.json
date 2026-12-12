@@ -1,0 +1,17 @@
+{
+  "name": "naiwa-gapao-rice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "嘎抛饭喂奶蛙 — 3D 离线小红书小工具",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "verify:es2017": "node scripts/build.mjs --check-only"
+  },
+  "dependencies": {
+    "three": "0.162.0"
+  },
+  "devDependencies": {
+    "acorn": "^8.14.0",
+    "esbuild": "^0.24.2"
+  }
+}
