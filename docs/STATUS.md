@@ -4,7 +4,7 @@
 
 - **项目目录**：`/Users/mac/Projects/NaiwaIP/naiwa-gapao-rice_嘎抛饭喂奶蛙`
 - **执行模式**：`/swarm`（`Gemini 4 Neon (Medium)` 并行管线）
-- **最后更新时间**：2026-12-12 13:58
+- **最后更新时间**：2026-12-12 14:25
 
 ## 阶段总览
 
@@ -14,7 +14,7 @@
 | **阶段 1 · Blender 5.2 全量建模（A01–A12）** | ✅ 已完成（2026-12-12） | `assets-3d` | `pipeline/build_gapao_assets.py`、实渲 `asset_sheet.png`、`poster.webp`（含新增精确 50000 奶币、精化圆盘/流心荷包蛋、酸柑水≈2×甜辣酱体积） |
 | **阶段 2 · WebP 图集与零 `.glb` 量化打包** | ✅ 已完成（2026-12-12） | `assets-3d` | `public/assets/assets.js` + `atlas_*.webp` + `bg.webp` + `poster.webp`（三角面 ≤ 22k） |
 | **阶段 3 · Three.js r162 单文件运行时 + 交互/ASMR/HUD** | ✅ 已完成（2026-12-12） | `runtime-web` | `index.html`、`src/`（16 模块）、`scripts/build.mjs`、`dist/`、`releases/naiwa-gapao-rice.zip`（393.63 KB ≤ 650 KB，G4 0 命中，G5 acorn ES2017 0 报错） |
-| **阶段 4 · G1–G12 全门禁与小红书审计** | ⏳ 待验收 | `verifier` | `audit_artifact.py` 0 ERROR、G1–G12 实测数据、4 尺寸零遮挡截图 |
+| **阶段 4 · G1–G12 全门禁与小红书审计** | ✅ 已完成（2026-12-12） | `verifier` | `audit_artifact.py` 0 ERROR / 0 WARNING、G1–G11 全通过（G12 真机未实测）、4 尺寸零遮挡截图实测通过 |
 
 ## 关键纠偏与用户追加要求（已锁定）
 1. **奶币精准素材**：使用 `/Users/mac/Downloads/嘎抛饭参考图/` 中 `13:53` 新增的 3 张高清正反面图（`4DF1914D...jpg`、`9AF9E1EE...jpg`、`45CDBAEDE...jpg`）。
@@ -39,3 +39,20 @@
 - 禁用 API 门禁（G4）：`dist/` 全量扫描 **0 命中**（无 `fetch(`/`XMLHttpRequest`/`WebAssembly`/`new Worker`/`type="module"`/`.glb`/`eval(`/`new Function`/`http://`/`https://`）
 - 小红书审计：`audit_artifact.py ./dist` 与 `audit_artifact.py ./releases/naiwa-gapao-rice.zip` 均 `PASS: 8 file(s), 0 warning(s)`
 - DOM 节点：`index.html` 静态 **39** 节点（运行时移除 `#poster` 后 **37**，≤ 40）；设计 Draw Calls 上限 **15**（≤ 16）；已暴露 `window.__GAPAO_DEBUG__` 供 verifier 跑 G2/G3/G7/G11 实测
+
+## 阶段 4 门禁实测总表（verifier，2026-12-12）
+
+| # | 门禁 | 实测结果 | 阈值 / 判定 |
+| :--- | :--- | :--- | :--- |
+| **G1** | 包体 & 审计 | `releases/naiwa-gapao-rice.zip` = **403,076 B（393.63 KB）**；`audit_artifact.py` 对 `./dist` 与 `./releases/naiwa-gapao-rice.zip` 均 `PASS: 8 file(s), 0 warning(s)` | ✅ 通过（≤ 650 KB） |
+| **G2** | Draw Call | Headless Chrome WebGL 实测 idle & `REFILL` 峰值 `renderer.info.render.calls` = **14** | ✅ 通过（≤ 16） |
+| **G3** | 三角面 | Headless Chrome WebGL 实测峰值 `renderer.info.render.triangles` = **13,930**（离线资产总量 14,048） | ✅ 通过（≤ 22,000） |
+| **G4** | 禁用 API | `grep -rnF` 扫描 `dist/` 10 项禁用项（`fetch(`/`XMLHttpRequest`/`WebAssembly`/`new Worker`/`type="module"`/`.glb`/`eval(`/`new Function`/`http://`/`https://`）全 **0 命中** | ✅ 通过（0 命中） |
+| **G5** | ES2017 语法 | `npx acorn --ecma2017 --silent` 解析 `dist/assets/app.js` 与 `dist/assets/assets.js` 均 **0 报错** | ✅ 通过（0 报错） |
+| **G6** | 静态首屏 | 禁用 JS 打开 `index.html`：`#poster` 加载 `poster.webp` 可见 + HUD 胶囊与 `正在摆盘…` 正常渲染，DOM 39 节点 | ✅ 通过 |
+| **G7** | 交互状态机 | 真指针拖拽实测 `IDLE → SCOOPING → CARRYING → ANTICIPATION → CHEWING → REFILL → IDLE` 全 6 态；戳破蛋黄流心扩散、5 食材表情贴纸（`辣！`/`流心～`/`咔嚓`/`Q 弹`）、躺娃支架/奶币点击弹跳、戳奶蛙均通过 | ✅ 通过 |
+| **G8** | 4 尺寸零遮挡 | `390×844`、`360×780`、`414×896`、`768×1024` 实拍截图目视 + 包围盒检测：HUD 严格位于 Z1/Z5，零遮挡嘴部锚点/菜盘/勺停放点，0 报错 | ✅ 通过 |
+| **G9** | 生命周期 | `visibilitychange` 隐藏/恢复 + `WEBGL_lose_context` 模拟丢上下文显示 `#poster` 并 `restoreContext()` 自动恢复渲染，0 报错 | ✅ 通过 |
+| **G10** | 存储降级 | 删除 `window.xhs` 且 `localStorage` 抛 `SecurityError` 条件下可正常游玩喂食，0 报错 | ✅ 通过 |
+| **G11** | 战绩卡 | 生成 `1080×1440` JPEG 点菜票据卡，画框内奶蛙头顶留白充足且背景主相机即时恢复不拉伸；无 `window.xhs` 时点击保存降级显示 `长按图片保存` 且 0 `alert` | ✅ 通过 |
+| **G12** | 真机帧率 | 无物理中端安卓真机环境 | ⚠️ 未实测（需真机扫码补测） |
