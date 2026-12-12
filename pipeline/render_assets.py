@@ -134,15 +134,14 @@ def run(built, place, meta, cam_info, BUILD, RENDERS, PUB, extra):
     sc.world = bpy.data.worlds.new('w'); sc.world.use_nodes = True
     bgn = sc.world.node_tree.nodes['Background']; bgn.inputs[0].default_value = (0.30, 0.27, 0.24, 1); bgn.inputs[1].default_value = 1.0
 
-    food = img_from(os.path.join(BUILD, 'atlas_food.png'), 'food'); plate = img_from(os.path.join(BUILD, 'atlas_plate.png'), 'plate')
-    props = img_from(os.path.join(BUILD, 'atlas_props.png'), 'props'); bgi = img_from(os.path.join(BUILD, 'bg.png'), 'bg')
+    food = img_from(os.path.join(BUILD, 'atlas_food.png'), 'food'); props = img_from(os.path.join(BUILD, 'atlas_props.png'), 'props'); bgi = img_from(os.path.join(BUILD, 'bg.png'), 'bg')
     swim = np_to_image('swirl', swirl_tex())
     M = dict(
-        table=mk_mat('table', swim, 0.4, 0.45, 0.8, emit_tex=0.55), plate_porcelain=mk_mat('porc', plate, 0.16, 0.0, 0.7, coat=0.4),
-        plate_steel=mk_mat('steel', None, 0.28, 1.0, 0.8, color=(0.72, 0.74, 0.76)), curry_box=mk_mat('box', food, 0.8),
+        table=mk_mat('table', swim, 0.4, 0.45, 0.8, emit_tex=0.55), plate_porcelain=mk_mat('porc', food, 0.3, 0.0, 0.5, coat=0.3),
+        plate_steel=mk_mat('steel', food, 0.35, 0.0, 0.5), curry_box=mk_mat('box', food, 0.8),
         food_batch=mk_mat('food', food, 0.6), yolk_curry_gloss=mk_mat('yolk', food, 0.1, 0.0, 0.8, coat=0.8), curry_balls=mk_mat('balls', food, 0.55),
-        frog_body=mk_mat('frog', food, 0.5), frog_eyes_mouth=mk_mat('eyes', food, 0.05, 0.0, 1.0, coat=1.0), spoon=mk_mat('spoon', food, 0.07, 0.0, 0.9, coat=0.8),
-        spoon_food=mk_mat('spfood', food, 0.7), table_props=mk_mat('props', props, 0.3, 0.0, 0.6, coat=0.2),
+        frog_body=mk_mat('frog', food, 0.5), frog_eyes_mouth=mk_mat('eyes', food, 0.05, 0.0, 1.0, coat=1.0), spoon=mk_mat('spoon', props, 0.15, 0.0, 0.8, coat=0.5),
+        spoon_food=mk_mat('spfood', props, 0.7), table_props=mk_mat('props', props, 0.4, 0.0, 0.5, coat=0.2),
         contact_shadows=mk_mat('shadow', props, shadow=True))
     objs = {}
     for name, b in built.items():

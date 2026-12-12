@@ -12,13 +12,10 @@ FOOD_PAL = ['spoon_pink', 'spoon_pink_hi', 'spoon_pink_dark', 'spoon_yellow', 'e
 FOOD_PAL_RGB = [(233, 152, 165), (244, 178, 188), (205, 116, 134), (238, 196, 38), (62, 132, 72), (14, 12, 12), (246, 243, 236), (72, 22, 28), (8, 8, 10)]
 PLATE_W, PLATE_H = 512, 1024
 PLATE = dict(top=(0, 0, 512, 512), bottom=(0, 512, 512, 512))
-PROPS_W = PROPS_H = 512
-PROPS = dict(bill_f=(0, 0, 256, 118), bill_b=(0, 118, 256, 118), chili=(0, 236, 256, 272),
-             tin=(256, 0, 256, 112), lime=(256, 112, 256, 288), shadow=(256, 432, 80, 80))
-PROPS_PAL = ['frog_yellow', 'frog_brown', 'eye_green', 'black', 'tin_silver', 'tin_dark', 'chili_red', 'collar_yellow',
-             'cap_white', 'lime_green', 'glass_clear', 'bill_paper', 'cap_lime', 'frog_yellow_dk']
-PROPS_PAL_RGB = [(250, 204, 28), (112, 66, 44), (40, 150, 90), (12, 10, 10), (196, 198, 202), (112, 114, 118), (196, 38, 28),
-                 (242, 202, 36), (238, 238, 232), (160, 204, 52), (205, 220, 210), (238, 224, 160), (236, 240, 226), (226, 176, 20)]
+PROPS_W = PROPS_H = 1024
+PROPS = dict(bill_f=(0, 512, 256, 118), bill_b=(0, 630, 256, 118), shadow=(512, 512, 80, 80))
+PROPS_PAL = ['rice_white', 'black', 'white']
+PROPS_PAL_RGB = [(238, 236, 226), (14, 12, 12), (246, 243, 236)]
 PAL_Y0 = {'food': 960, 'props': 400}
 
 
@@ -27,7 +24,7 @@ def pal_uv(atlas, name):
     if atlas == 'food':
         k = FOOD_PAL.index(name); x = (k % 32) * 32 + 16; y = 960 + (k // 32) * 32 + 16; W = H = 1024
     else:
-        k = PROPS_PAL.index(name); x = 256 + (k % 16) * 16 + 8; y = 400 + (k // 16) * 16 + 8; W = H = 512
+        k = PROPS_PAL.index(name); x = 512 + (k % 16) * 16 + 8; y = 620 + (k // 16) * 16 + 8; W = H = 1024
     return (x / W, 1 - y / H)
 
 
@@ -311,3 +308,21 @@ def build_bg(w=512, h=256):
             acc += pad[dy:dy + h, dx:dx + w]
     img = acc / (2 * k + 1) ** 2
     return np.clip(img, 0, 1)
+
+
+def build_main_atlas(TEX, SLOT):
+    A = np.full((1024, 1024, 3), 0.5)
+    for nm, (x, y, w, h) in SLOT['main'].items():
+        A[y:y + h, x:x + w] = TEX[('main', nm)]
+    return A
+
+
+def build_props_atlas2(TEX, SLOT, bill_f, bill_b):
+    A = np.full((1024, 1024, 3), 0.5)
+    for nm, (x, y, w, h) in SLOT['props'].items():
+        A[y:y + h, x:x + w] = TEX[('props', nm)]
+    put(A, PROPS['bill_f'], resize(bill_f, 256, 118)); put(A, PROPS['bill_b'], resize(bill_b, 256, 118))
+    put(A, PROPS['shadow'], shadow_cell(80))
+    pal = paint_palette(PROPS_PAL_RGB, 16, 256, 16)
+    A[620:620 + pal.shape[0], 512:768] = pal
+    return A

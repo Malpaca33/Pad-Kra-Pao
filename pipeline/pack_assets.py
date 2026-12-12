@@ -14,6 +14,7 @@ os.makedirs(OUT, exist_ok=True)
 ORDER = ['table', 'plate_porcelain', 'plate_steel', 'curry_box', 'food_batch', 'yolk_curry_gloss', 'curry_balls',
          'frog_body', 'frog_eyes_mouth', 'spoon', 'spoon_food', 'table_props', 'contact_shadows']
 ATTR_NAME = {'food_batch': 'aPortion', 'yolk_curry_gloss': 'aPortion', 'curry_balls': 'aBallId', 'table_props': 'aPropId'}
+ATLAS_Q = int(os.environ.get('ATLAS_Q', '76'))
 BUDGET_TRIS, BUDGET_JS_KB, BUDGET_TEX_KB, BUDGET_POSTER_KB = 21500, 235, 190, 35
 
 
@@ -38,20 +39,21 @@ def pack_mesh(name):
     v = len(pos) // 3
     mn = [min(pos[k::3]) for k in range(3)]
     mx = [max(pos[k::3]) for k in range(3)]
-    span = [max(mx[k] - mn[k], 1e-6) for k in range(3)]
+    span0 = [max(mx[k] - mn[k], 1e-6) for k in range(3)]
+    span = [s_ * 65535.0 / 65520.0 for s_ in span0]  # 12-bit lattice (low 4 bits zero => gzip friendly); decoder span compensates
     buf = bytearray()
     q = []
     for i in range(v):
         for k in range(3):
-            q.append(int(round((pos[i * 3 + k] - mn[k]) / span[k] * 65535)) - 32768)
+            q.append((int(round((pos[i * 3 + k] - mn[k]) / span0[k] * 4095)) << 4) - 32768)
     buf += struct.pack('<%dh' % len(q), *q)
     on = []
     for i in range(v):
-        on += oct_enc(nrm[i * 3:i * 3 + 3])
+        a_, b_ = oct_enc(nrm[i * 3:i * 3 + 3]); on += [a_ // 2 * 2, b_ // 2 * 2]
     buf += struct.pack('<%db' % len(on), *on)
     if len(buf) % 2:
         buf += b'\x00'
-    buf += struct.pack('<%dH' % (v * 2), *[int(round(min(max(u, 0.0), 1.0) * 65535)) for u in uv])
+    buf += struct.pack('<%dH' % (v * 2), *[int(round(min(max(u, 0.0), 1.0) * 8191)) << 3 | 0 for u in uv])
     has_color = d.get('col') is not None
     has_attr = (not has_color) and d.get('attr') is not None
     if has_color:
@@ -72,8 +74,7 @@ def main():
     report = {}
     # ---- textures
     tex_kb = 0
-    for src, dst, q in (('atlas_food.png', 'atlas_food.webp', 72), ('atlas_plate.png', 'atlas_plate.webp', 72),
-                        ('atlas_props.png', 'atlas_props.webp', 72), ('bg.png', 'bg.webp', 72)):
+    for src, dst, q in (('atlas_food.png', 'atlas_food.webp', ATLAS_Q), ('atlas_props.png', 'atlas_props.webp', ATLAS_Q), ('bg.png', 'bg.webp', 72)):
         sz = webp(os.path.join(BUILD, src), os.path.join(OUT, dst), q)
         report[dst] = sz; tex_kb += sz
     q = 60
@@ -86,14 +87,13 @@ def main():
     meta = json.load(open(os.path.join(BUILD, 'meta.json')))
     meshes = {n: pack_mesh(n) for n in ORDER}
     total_tris = sum(m['tris'] for m in meshes.values())
-    meta['textures'] = dict(food='atlas_food.webp', plate='atlas_plate.webp', props='atlas_props.webp', bg='bg.webp', poster='poster.webp',
-                            sizes=dict(food=[1024, 1024], plate=[512, 1024], props=[512, 512], bg=[512, 256]))
+    meta['textures'] = dict(food='atlas_food.webp', props='atlas_props.webp', bg='bg.webp', poster='poster.webp',
+                            sizes=dict(food=[1024, 1024], props=[1024, 1024], bg=[512, 256]), note='atlas_plate.webp retired; plates use atlas_food')
     meta['atlasLayout'] = dict(
-        foodCells=dict(rice=[0, 0, 256, 256], meat=[256, 0, 256, 256], egg=[512, 0, 256, 256], cucumber=[768, 0, 256, 256], yolk=[0, 256, 256, 256],
-                       sauce=[256, 256, 256, 256], ball=[512, 256, 256, 256], box=[768, 256, 256, 256], frog=[0, 512, 256, 256], paletteRowY=960),
-        propsCells=dict(billFront=[0, 0, 256, 118], billBack=[0, 118, 256, 118], chili=[0, 236, 256, 272], tin=[256, 0, 256, 112], lime=[256, 112, 256, 288],
-                        shadow=[256, 432, 80, 80], paletteOrigin=[256, 400]),
-        plateCells=dict(top=[0, 0, 512, 512], bottom=[0, 512, 512, 512]))
+        foodSlots=dict(dish1=[0, 0, 512, 512], dish2=[512, 0, 512, 512], curry=[0, 512, 512, 512], frog=[512, 512, 512, 512]),
+        propsSlots=dict(standspoon=[0, 0, 512, 512], packCarnation=[512, 0, 256, 128], packChili=[512, 128, 256, 256], packLime=[768, 0, 256, 256],
+                        billFront=[0, 512, 256, 118], billBack=[0, 630, 256, 118], shadow=[512, 512, 80, 80], paletteOrigin=[512, 620]),
+        quantisation='pos 12-bit lattice in Int16 (low 4 bits zero, span pre-compensated), uv 13-bit lattice (low 3 bits zero), normals even Int8; decode formulas unchanged')
     meta['budget'] = dict(totalTris=total_tris, trisByMesh={n: m['tris'] for n, m in meshes.items()})
     js = 'window.__NW_ASSETS=' + json.dumps(dict(meta=meta, meshes=meshes), separators=(',', ':')) + ';\n'
     open(os.path.join(OUT, 'assets.js'), 'w').write(js)

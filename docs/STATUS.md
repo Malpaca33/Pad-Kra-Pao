@@ -56,3 +56,10 @@
 | **G10** | 存储降级 | 删除 `window.xhs` 且 `localStorage` 抛 `SecurityError` 条件下可正常游玩喂食，0 报错 | ✅ 通过 |
 | **G11** | 战绩卡 | 生成 `1080×1440` JPEG 点菜票据卡，画框内奶蛙头顶留白充足且背景主相机即时恢复不拉伸；无 `window.xhs` 时点击保存降级显示 `长按图片保存` 且 0 `alert` | ✅ 通过 |
 | **G12** | 真机帧率 | 无物理中端安卓真机环境 | ⚠️ 未实测（需真机扫码补测） |
+
+## 升级：Tripo PBR + 精修奶蛙 + 疏朗布局（assets-3d，2026-12-12）
+- 输入：5 个 Tripo GLB（`pipeline/tripo_drop/`）+ `奶蛙_抱肚_四边面有色_精修版.glb`；管线 `pipeline/tripo.py`（焊接 + Blender 塌陷精简 + 折痕法线 + 按三角形颜色/高度分类）、`pipeline/tripo_assets.py`（各批次处理）、`pipeline/build_gapao_assets.py`（装配/渲染）。
+- 分类：两盘按 颜色+高度 拆成 盘 / 米饭 / 肉末 / 蛋白 / 青瓜×3 / 蛋黄，写入 `aPortion`；咖喱批次拆 纸盒 / 咖喱汁 / 单颗丸子（克隆 6 颗，`aBallId` 0..5）；勺 / 躺卧支架按空间拆分；调料三件按 x 聚类并做圆柱重烘焙（标签不被精简撕裂）。
+- 贴图：`atlas_food.webp` 1024²（dish1｜dish2／curry｜frog 四个 512 槽，q76）、`atlas_props.webp` 1024²（勺+支架｜三调料条带／奶币正反+阴影+色板，q76）；`atlas_plate.webp` 退役。
+- 酸柑水/甜辣酱体积比 2.000（酸柑水径向 ×1.024，直径≈0.074 m）；两盘净缝 0.09W（陶盘 x=-0.1803、钢盘 x=+0.1603，相机距离重解 2.5455 m）。
+- 实测：三角面 12956｜assets.js gzip 227755 B（≤235 KB）｜贴图 153348 B（≤190 KB）｜poster 20320 B。

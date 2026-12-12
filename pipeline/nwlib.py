@@ -34,7 +34,8 @@ def rot_to(axis_from, axis_to):
 
 
 class Part:
-    def __init__(s, pos, tris, uv=None, grp=None, attr=None, col=None):
+    def __init__(s, pos, tris, uv=None, grp=None, attr=None, col=None, nrm=None):
+        s.nrm = None if nrm is None else np.asarray(nrm, float).reshape(-1, 3)
         s.pos = np.asarray(pos, float).reshape(-1, 3)
         s.tris = np.asarray(tris, int).reshape(-1, 3)
         n = len(s.pos)
@@ -49,6 +50,8 @@ class Part:
         if R is not None:
             p = p @ np.asarray(R).T
         s.pos = p + np.asarray(t, float)
+        if s.nrm is not None and R is not None:
+            s.nrm = s.nrm @ np.asarray(R).T
         return s
 
     def flip(s):
@@ -181,24 +184,34 @@ class Mesh:
         return s
 
     def build(s):
-        pos, uv, grp, attr, col, tris = [], [], [], [], [], []
+        pos, uv, grp, attr, col, tris, nrms = [], [], [], [], [], [], []
         off, goff = 0, 0
         anycol = any(p.col is not None for p in s.parts)
         for p in s.parts:
             n_ = len(p.pos); pos.append(p.pos); uv.append(p.uv); grp.append(np.broadcast_to(p.grp, (n_,)) + goff); attr.append(np.broadcast_to(p.attr, (n_,)))
             col.append(p.col if p.col is not None else np.zeros((len(p.pos), 4)))
+            nrms.append(p.nrm if p.nrm is not None else np.full((len(p.pos), 3), np.nan))
             tris.append(p.tris + off)
             off += len(p.pos); goff += int(np.max(p.grp)) + 1
         pos = np.concatenate(pos); uv = np.concatenate(uv); grp = np.concatenate(grp)
-        attr = np.concatenate(attr); col = np.concatenate(col); tris = np.concatenate(tris)
+        attr = np.concatenate(attr); col = np.concatenate(col); tris = np.concatenate(tris); nrms = np.concatenate(nrms)
         a, b, c = pos[tris[:, 0]], pos[tris[:, 1]], pos[tris[:, 2]]
         ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) * 0.5
         tris = tris[ar > 1e-11]
         used = np.unique(tris)
         remap = -np.ones(len(pos), int); remap[used] = np.arange(len(used))
         tris = remap[tris]
-        pos, uv, grp, attr, col = pos[used], uv[used], grp[used], attr[used], col[used]
+        pos, uv, grp, attr, col, nrms = pos[used], uv[used], grp[used], attr[used], col[used], nrms[used]
+        _, first = np.unique(tris.ravel(), return_index=True)
+        order = tris.ravel()[np.sort(first)]
+        rmap = np.empty(len(pos), int); rmap[order] = np.arange(len(order))
+        tris = rmap[tris]
+        pos, uv, grp, attr, col, nrms = pos[order], uv[order], grp[order], attr[order], col[order], nrms[order]
         nrm = weld_normals(pos, tris, grp)
+        have = ~np.isnan(nrms[:, 0])
+        if have.any():
+            nn = nrms[have]; nn = nn / np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
+            nrm[have] = nn
         return dict(name=s.name, pos=pos, nrm=nrm, uv=np.clip(uv, 0, 1), attr=attr, col=col if anycol else None, tris=tris)
 
 
