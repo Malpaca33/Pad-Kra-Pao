@@ -30,6 +30,35 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
 
   let lastDataUrl = '';
   let isOpen = false;
+  let lastTriggerEl = null;
+
+  function open() {
+    if (isOpen) return;
+    isOpen = true;
+    lastTriggerEl = document.activeElement;
+    bus.emit('loop:pause', true);
+
+    lastDataUrl = renderReceiptDataUrl();
+    if (elImg && lastDataUrl) elImg.src = lastDataUrl;
+    setHint('');
+    if (elBtnSave) {
+      elBtnSave.classList.remove('is-saved');
+      elBtnSave.textContent = '保存图片';
+    }
+    if (elModal) elModal.classList.add('is-open');
+    if (elBtnPost) elBtnPost.focus();
+  }
+
+  function close() {
+    if (!isOpen) return;
+    isOpen = false;
+    if (elModal) elModal.classList.remove('is-open');
+    bus.emit('loop:pause', false);
+    if (lastTriggerEl && typeof lastTriggerEl.focus === 'function') {
+      lastTriggerEl.focus();
+    }
+    lastTriggerEl = null;
+  }
 
   function renderReceiptDataUrl() {
     const W = 1080;
@@ -146,7 +175,7 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     ctx.fillStyle = '#1F1A17';
     ctx.font = '700 38px ' + fontNum;
     ctx.fillText('光盘  ' + st.clears + ' 次', pad, 1134);
-    ctx.fillText('最长连喂  ×' + Math.max(1, st.bestCombo), pad + 420, 1134);
+    ctx.fillText('奶币消费  ' + (st.totalSpent || 0).toLocaleString(), pad + 380, 1134);
 
     // Dashed divider 2
     ctx.save();
@@ -193,28 +222,6 @@ export function createCardSystem({ rendererRig, rig, storage, audio, bus }) {
     } catch (_) {
       return '';
     }
-  }
-
-  function open() {
-    if (isOpen) return;
-    isOpen = true;
-    bus.emit('loop:pause', true);
-
-    lastDataUrl = renderReceiptDataUrl();
-    if (elImg && lastDataUrl) elImg.src = lastDataUrl;
-    setHint('');
-    if (elBtnSave) {
-      elBtnSave.classList.remove('is-saved');
-      elBtnSave.textContent = '保存到相册';
-    }
-    if (elModal) elModal.classList.add('is-open');
-  }
-
-  function close() {
-    if (!isOpen) return;
-    isOpen = false;
-    if (elModal) elModal.classList.remove('is-open');
-    bus.emit('loop:pause', false);
   }
 
   function onSaveSuccess() {

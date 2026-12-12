@@ -1,3 +1,4 @@
+.DS_Store
 pipeline/build/tile_*.png
 pipeline/build/poster_raw.png
 __pycache__/

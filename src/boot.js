@@ -11,6 +11,7 @@ import { createAudioSystem } from './audio.js';
 import { createInputSystem } from './input.js';
 import { createFsm } from './fsm.js';
 import { createHud } from './hud.js';
+import { createCheckoutSystem } from './checkout.js';
 import { createCardSystem } from './card.js';
 import { createPerfManager } from './perf.js';
 
@@ -50,13 +51,25 @@ async function boot() {
   const fx = createFxSystem(rig.scene, bus);
   const audio = createAudioSystem(persisted.muted);
   const input = createInputSystem(canvas, rendererRig, bus);
-  const fsm = createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bus });
+  const checkout = createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, storage, bus });
+  const fsm = createFsm({ rig, rendererRig, input, food, frog, fx, audio, storage, checkout, bus });
   const hud = createHud({ storage, audio, bus });
   const card = createCardSystem({ rendererRig, rig, storage, audio, bus });
   const perf = createPerfManager({ rendererRig, rig, fx, audio, storage, fsm, card, bus });
 
   hud.initControls();
   window.addEventListener('resize', rendererRig.resize);
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (card.isOpen()) {
+      card.close();
+    } else if (checkout.isOpen()) {
+      checkout.close();
+    } else if (fsm.isCloseupActive()) {
+      fsm.dismissCloseup();
+    }
+  });
 
   bus.on('fsm:state', ({ state }) => {
     input.setLocked(state === 'REFILL');
@@ -75,13 +88,14 @@ async function boot() {
 
     const rawDt = (now - lastTs) * 0.001;
     lastTs = now;
-    // Clamp dt <= 33ms so returning from background never jumps
     const dt = Math.min(Math.max(rawDt, 0.001), 0.033);
 
+    rendererRig.update(dt);
     fsm.update(dt);
     food.update(dt);
     frog.update(dt);
     fx.update(dt);
+    checkout.update(dt);
     perf.tickFps(dt);
 
     rendererRig.renderer.render(rig.scene, rendererRig.camera);

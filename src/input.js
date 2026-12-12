@@ -2,11 +2,12 @@ import { Raycaster, Plane, Vector2, Vector3 } from 'three';
 
 export function createInputSystem(canvas, rendererRig, bus) {
   const raycaster = new Raycaster();
-  const tablePlane = new Plane(new Vector3(0, 1, 0), 0);
+  const horizPlane = new Plane(new Vector3(0, 1, 0), 0);
   const ndc = new Vector2();
   const hitPt = new Vector3();
 
   let activeId = null;
+  let activePointerType = 'mouse';
   let downTime = 0;
   let downX = 0;
   let downY = 0;
@@ -16,35 +17,69 @@ export function createInputSystem(canvas, rendererRig, bus) {
   let movedMax = 0;
   let locked = false;
 
-  function screenToGround(sx, sy, out) {
+  function updateRaycaster(sx, sy) {
     const { width, height } = rendererRig.getSize();
     ndc.x = (sx / Math.max(width, 1)) * 2 - 1;
     ndc.y = -(sy / Math.max(height, 1)) * 2 + 1;
     raycaster.setFromCamera(ndc, rendererRig.camera);
-    const res = raycaster.ray.intersectPlane(tablePlane, out);
+    return raycaster.ray;
+  }
+
+  // Clamped plane projection strictly for spoon dragging comfort
+  function screenToPlaneY(sx, sy, planeY, out) {
+    const ray = updateRaycaster(sx, sy);
+    horizPlane.constant = -(planeY || 0);
+    const res = ray.intersectPlane(horizPlane, out);
     if (!res) {
-      out.set(0, 0, 0.1);
+      out.set(0, planeY || 0, 0.1);
     }
+    out.x = Math.max(-0.48, Math.min(0.48, out.x));
+    out.z = Math.max(-0.24, Math.min(0.74, out.z));
     return out;
   }
 
-  function computeAim(sx, sy) {
-    const { scale } = rendererRig.getSize();
-    // Spoon sits 56px above finger; upward drag gets 1.25 vertical gain
-    const dyUp = Math.max(0, downY - sy);
-    const aimY = sy - 56 * scale - dyUp * 0.25;
-    return { x: sx, y: aimY };
+  // Unclamped plane intersection for accurate tap hit-testing (never maps sky/background onto props)
+  function screenToPlaneUnclamped(sx, sy, planeY, out) {
+    const ray = updateRaycaster(sx, sy);
+    horizPlane.constant = -(planeY || 0);
+    const res = ray.intersectPlane(horizPlane, out);
+    return Boolean(res);
+  }
+
+  function screenToGround(sx, sy, out) {
+    return screenToPlaneY(sx, sy, 0, out);
+  }
+
+  function computeAim(sx, sy, pointerType) {
+    if (pointerType === 'touch') {
+      const { scale } = rendererRig.getSize();
+      const offset = Math.min(28, 20 * scale);
+      return { x: sx, y: sy - offset };
+    }
+    return { x: sx, y: sy };
+  }
+
+  function snapshotRay(sx, sy) {
+    const ray = updateRaycaster(sx, sy);
+    const rawGround = new Vector3();
+    const hasGround = screenToPlaneUnclamped(sx, sy, 0.02, rawGround);
+    return {
+      rayOrigin: ray.origin.clone(),
+      rayDir: ray.direction.clone(),
+      rawGround: hasGround ? rawGround : null
+    };
   }
 
   function onPointerDown(e) {
     if (locked || activeId !== null) return;
     if (e.target && e.target !== canvas) return;
+    const isTouch = e.pointerType === 'touch';
     const { width } = rendererRig.getSize();
-    // Ignore 16px edge strips reserved for OS back gesture
-    if (e.clientX < 16 || e.clientX > width - 16) return;
+    if (isTouch && (e.clientX < 12 || e.clientX > width - 12)) return;
 
     e.preventDefault();
     activeId = e.pointerId;
+    activePointerType = e.pointerType || 'mouse';
     try { canvas.setPointerCapture(activeId); } catch (_) {}
 
     const now = performance.now();
@@ -56,18 +91,20 @@ export function createInputSystem(canvas, rendererRig, bus) {
     lastY = e.clientY;
     movedMax = 0;
 
-    const aim = computeAim(e.clientX, e.clientY);
-    screenToGround(aim.x, aim.y, hitPt);
-    const rawGround = new Vector3();
-    screenToGround(e.clientX, e.clientY, rawGround);
+    const aim = computeAim(e.clientX, e.clientY, activePointerType);
+    screenToPlaneY(aim.x, aim.y, 0.04, hitPt);
+    const pick = snapshotRay(e.clientX, e.clientY);
 
     bus.emit('input:down', {
       x: e.clientX,
       y: e.clientY,
       aimX: aim.x,
       aimY: aim.y,
+      pointerType: activePointerType,
       ground: hitPt.clone(),
-      rawGround
+      rawGround: pick.rawGround,
+      rayOrigin: pick.rayOrigin,
+      rayDir: pick.rayDir
     });
   }
 
@@ -87,14 +124,15 @@ export function createInputSystem(canvas, rendererRig, bus) {
     lastY = e.clientY;
     lastTime = now;
 
-    const aim = computeAim(e.clientX, e.clientY);
-    screenToGround(aim.x, aim.y, hitPt);
+    const aim = computeAim(e.clientX, e.clientY, activePointerType);
+    screenToPlaneY(aim.x, aim.y, 0.04, hitPt);
 
     bus.emit('input:move', {
       x: e.clientX,
       y: e.clientY,
       aimX: aim.x,
       aimY: aim.y,
+      pointerType: activePointerType,
       ground: hitPt.clone(),
       stepPx,
       speedPxMs,
@@ -110,16 +148,18 @@ export function createInputSystem(canvas, rendererRig, bus) {
 
     const { scale } = rendererRig.getSize();
     const elapsed = performance.now() - downTime;
-    const isTap = !canceled && elapsed < 220 && movedMax < 10 * scale;
-
-    const rawGround = new Vector3();
-    screenToGround(e.clientX, e.clientY, rawGround);
+    const isTap = !canceled && elapsed < 260 && movedMax < 10 * scale;
+    const pick = snapshotRay(e.clientX, e.clientY);
 
     bus.emit('input:up', {
       x: e.clientX,
       y: e.clientY,
       isTap,
-      rawGround
+      movedMax,
+      pointerType: activePointerType,
+      rawGround: pick.rawGround,
+      rayOrigin: pick.rayOrigin,
+      rayDir: pick.rayDir
     });
   }
 
@@ -135,6 +175,8 @@ export function createInputSystem(canvas, rendererRig, bus) {
 
   return {
     setLocked(v) { locked = Boolean(v); },
-    screenToGround
+    screenToGround,
+    screenToPlaneY,
+    screenToPlaneUnclamped
   };
 }

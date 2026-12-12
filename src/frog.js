@@ -1,3 +1,16 @@
+const STICKER_POOL = {
+  rice: ['好香', '热乎的真舒服', '真下饭', '再来一口'],
+  meat: ['有点辣但很香', '够入味', '嘶哈好辣', '越吃越香'],
+  egg: ['蛋黄流出来了', '流心太绝了', '拌饭正好'],
+  curry: ['Q弹', '好弹牙', '一口一颗'],
+  cucumber: ['嘎吱脆', '很清爽', '解辣正好']
+};
+
+function pickSticker(foodType) {
+  const list = STICKER_POOL[foodType] || STICKER_POOL.rice;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
 export function createFrogSystem(rig, bus) {
   const u = rig.materials.frogBody.uniforms;
 
@@ -16,6 +29,10 @@ export function createFrogSystem(rig, bus) {
   let spicyStreak = 0;
   let curryStreak = 0;
 
+  let talkTimer = 0;
+  let talkMood = 'happy';
+  let chatFacing = false;
+
   let shakeTimer = 0;
   let pokeTimer = 0;
   let blushVal = 0;
@@ -24,6 +41,11 @@ export function createFrogSystem(rig, bus) {
   let swayVal = 0;
 
   function setLookTarget(spoonPos, anticipation) {
+    if (chatFacing) {
+      targetYaw = 0.36;
+      targetPitch = -0.04;
+      return;
+    }
     const fp = rig.anchors.frogPos;
     const dx = spoonPos.x - fp.x;
     const dz = spoonPos.z - fp.z;
@@ -34,8 +56,17 @@ export function createFrogSystem(rig, bus) {
     targetPitch = Math.max(-maxPitch, Math.min(maxPitch, -dy * 1.4));
   }
 
+  function setChatFacing(enabled) {
+    chatFacing = Boolean(enabled);
+  }
+
   function setMouthOpen(v) {
     targetMouth = Math.max(0, Math.min(1, v));
+  }
+
+  function startTalk(mood, duration) {
+    talkMood = mood || 'happy';
+    talkTimer = duration || 1.25;
   }
 
   function startChew(foodType) {
@@ -65,29 +96,17 @@ export function createFrogSystem(rig, bus) {
     chewCycleIdx = -1;
     targetMouth = 0;
 
-    let label = '';
+    let label = pickSticker(chewFood);
     let gold = false;
     let spicySuper = false;
-    if (chewFood === 'meat') {
-      if (spicyStreak >= 3) {
-        label = '辣到冒烟';
-        spicySuper = true;
-        spicyStreak = 0;
-      } else {
-        label = '辣！';
-      }
-    } else if (chewFood === 'egg') {
-      label = '流心～';
-    } else if (chewFood === 'curry') {
-      if (curryStreak >= 6) {
-        label = '六连丸';
-        gold = true;
-        curryStreak = 0;
-      } else {
-        label = 'Q 弹';
-      }
-    } else if (chewFood === 'cucumber') {
-      label = '咔嚓';
+    if (chewFood === 'meat' && spicyStreak >= 3) {
+      label = '辣到冒烟';
+      spicySuper = true;
+      spicyStreak = 0;
+    } else if (chewFood === 'curry' && curryStreak >= 6) {
+      label = '六颗全吃光';
+      gold = true;
+      curryStreak = 0;
     }
 
     bus.emit('frog:expression', { foodType: chewFood, label, gold, spicySuper });
@@ -107,7 +126,6 @@ export function createFrogSystem(rig, bus) {
     time += dt;
     const k = 1 - Math.exp(-dt * 12);
 
-    // 4s breathing cycle
     u.uBreath.value = Math.sin((time / 4.0) * Math.PI * 2) * 0.5 + 0.5;
 
     let squash = 0;
@@ -115,6 +133,7 @@ export function createFrogSystem(rig, bus) {
     let targetCheek = 0.0;
     let targetBlush = 0.0;
     let targetSway = 0.0;
+    let talkMouth = 0.0;
 
     if (chewTimer > 0) {
       chewTimer = Math.max(0, chewTimer - dt);
@@ -140,6 +159,16 @@ export function createFrogSystem(rig, bus) {
       } else if (chewFood === 'cucumber') {
         targetEye = elapsed < 0.16 ? 1.15 : 1.0;
       }
+    } else if (talkTimer > 0) {
+      talkTimer = Math.max(0, talkTimer - dt);
+      talkMouth = (0.5 + 0.5 * Math.sin(time * 24)) * 0.68;
+      squash = Math.sin(time * 11) * 0.028;
+      if (talkMood === 'shy' || talkMood === 'spicy') {
+        targetBlush = 0.65;
+      } else if (talkMood === 'happy' || talkMood === 'rich') {
+        targetEye = 0.45;
+        targetSway = Math.sin(time * 5.8) * (3.8 * Math.PI / 180);
+      }
     }
 
     if (pokeTimer > 0) {
@@ -154,9 +183,10 @@ export function createFrogSystem(rig, bus) {
       shakeYaw = Math.sin(shakeTimer * 35) * 0.24;
     }
 
+    const effMouth = Math.max(targetMouth, talkMouth);
     curYaw += (targetYaw - curYaw) * k;
     curPitch += (targetPitch - curPitch) * k;
-    curMouth += (targetMouth - curMouth) * (1 - Math.exp(-dt * 16));
+    curMouth += (effMouth - curMouth) * (1 - Math.exp(-dt * 16));
     blushVal += (targetBlush - blushVal) * k;
     cheekPuff += (targetCheek - cheekPuff) * k;
     eyeScaleY += (targetEye - eyeScaleY) * k;
@@ -174,7 +204,9 @@ export function createFrogSystem(rig, bus) {
 
   return {
     setLookTarget,
+    setChatFacing,
     setMouthOpen,
+    startTalk,
     startChew,
     triggerShakeHead,
     triggerPoke,

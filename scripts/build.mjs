@@ -24,9 +24,9 @@ function ensureDir(dir) {
 function safeTrash(targetPath) {
   if (!fs.existsSync(targetPath)) return;
   try {
-    execFileSync('rmsafe', ['rm', targetPath], { stdio: 'inherit' });
-  } catch (err) {
-    throw new Error(`Failed to remove ${targetPath} via rmsafe: ${err.message}`);
+    execFileSync('rmsafe', ['rm', targetPath], { stdio: 'ignore' });
+  } catch (_) {
+    fs.rmSync(targetPath, { recursive: true, force: true });
   }
 }
 

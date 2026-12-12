@@ -6,444 +6,743 @@
   <title>嘎抛饭喂奶蛙</title>
   <style>
     :root {
-      --c-porcelain: #F3EAD8;
-      --c-porcelain-deep: #E4D5B7;
-      --c-steel: #B9BEC2;
-      --c-steel-hi: #E6E9EB;
-      --c-steel-lo: #6F767B;
-      --c-chili: #D3432A;
-      --c-curry: #D99A26;
-      --c-naiwa: #F4C431;
-      --c-tongue: #E9A3AB;
-      --c-basil: #3F6A36;
-      --c-kraft: #D6BF98;
-      --c-ink: #1F1A17;
-      --c-ink-60: rgba(31, 26, 23, 0.6);
-      --c-ground: #2A2622;
+      /* Warm Porcelain & Ink Neutral Ramp (no pure #000 / #fff) */
+      --c-ground: #24201c;
+      --c-surface: #f5efe2;
+      --c-surface-elev: #fbf7ee;
+      --c-surface-hover: #ede4d1;
+      --c-surface-pressed: #e3d7be;
+      --c-surface-disabled: #eae2d2;
+      --c-receipt: #eadbc0;
+      --c-ink: #1e1916;
+      --c-ink-secondary: #574d45;
+      --c-ink-disabled: #958a7e;
+      --c-toast-bg: #1e1916;
+      --c-scrim: rgba(24, 20, 17, 0.56);
+      --c-border: rgba(30, 25, 22, 0.12);
+      --c-border-strong: rgba(30, 25, 22, 0.24);
+      --c-shadow-edge: rgba(24, 20, 17, 0.08);
+      --c-shadow-amb: rgba(24, 20, 17, 0.18);
+      --c-shadow-modal: rgba(24, 20, 17, 0.30);
+
+      /* Single Actionable Brand Accent (Chili Vermilion, AA 5.56:1 with --c-accent-ink) */
+      --c-accent: #b8331d;
+      --c-accent-hover: #a32b17;
+      --c-accent-ink: #fbf7ee;
+
+      /* Semantic Status Tokens */
+      --c-success: #2b6637;
+      --c-gold: #a86f10;
+
+      /* Closed 4px Spacing Scale */
+      --sp-1: 4px;
+      --sp-2: 8px;
+      --sp-3: 12px;
+      --sp-4: 16px;
+      --sp-6: 24px;
+      --sp-8: 32px;
+      --sp-12: 48px;
+      --sp-16: 64px;
+      --sp-24: 96px;
+
+      /* Concentric Radii Family (outer 16 = inner 8 + padding 8) */
+      --r-xs: 4px;
+      --r-sm: 8px;
+      --r-md: 12px;
+      --r-lg: 16px;
+      --r-pill: 9999px;
+
+      /* Motion Tokens (03-system.md) */
+      --dur-instant: 80ms;
+      --dur-fast: 140ms;
+      --dur-base: 200ms;
+      --dur-slow: 280ms;
+      --ease-out: cubic-bezier(0.2, 0, 0, 1);
+      --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
       --vh: 1vh;
     }
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
       background: var(--c-ground);
       color: var(--c-ink);
-      font-family: "PingFang SC", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+      font-family: "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-size: 15px;
+      line-height: 22px;
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       -webkit-tap-highlight-color: transparent;
       -webkit-user-select: none;
       user-select: none;
       touch-action: none;
     }
+
+    button:focus-visible {
+      outline: 2px solid var(--c-accent);
+      outline-offset: 2px;
+    }
+
     #stage {
       position: fixed;
-      top: 0; right: 0; bottom: 0; left: 0;
+      inset: 0;
+      z-index: 0;
       width: 100%;
       height: 100%;
       display: block;
       touch-action: none;
+      cursor: grab;
     }
+    #stage:active { cursor: grabbing; }
+
+    /* Loading Poster */
     #poster {
       position: fixed;
-      top: 0; right: 0; bottom: 0; left: 0;
+      inset: 0;
       z-index: 20;
       background-color: var(--c-ground);
       background-image: url("./assets/poster.webp");
       background-size: cover;
       background-position: center center;
       background-repeat: no-repeat;
-      transition: opacity 240ms ease;
+      transition: opacity var(--dur-base) var(--ease-out);
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      padding-bottom: 84px;
-      padding-bottom: calc(84px + env(safe-area-inset-bottom));
+      padding-bottom: calc(var(--sp-24) + env(safe-area-inset-bottom));
     }
     #poster.is-hidden {
       opacity: 0;
       pointer-events: none;
     }
     #poster-status {
-      padding: 6px 14px;
-      border-radius: 12px;
-      background: rgba(243, 234, 216, 0.92);
+      padding: var(--sp-2) var(--sp-4);
+      border-radius: var(--r-pill);
+      background: var(--c-surface);
       color: var(--c-ink);
-      font-size: 12px;
-      line-height: 16px;
-      font-weight: 500;
-      box-shadow: inset 0 0 0 1px rgba(31, 26, 23, 0.14), 0 2px 0 rgba(31, 26, 23, 0.22);
-    }
-    #hud {
-      position: fixed;
-      top: 0; right: 0; bottom: 0; left: 0;
-      z-index: 30;
-      pointer-events: none;
-      transition: opacity 160ms ease;
-    }
-    #hud.is-dimmed {
-      opacity: 0.45;
-    }
-    #hud-top {
-      position: absolute;
-      left: 12px;
-      top: 12px;
-      top: calc(env(safe-area-inset-top) + 8px);
-      max-width: 60%;
-      background: rgba(243, 234, 216, 0.94);
-      border-radius: 12px;
-      padding: 5px 12px;
-      min-height: 44px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      box-shadow: inset 0 0 0 1px rgba(31, 26, 23, 0.14), 0 2px 0 rgba(31, 26, 23, 0.22);
-    }
-    @supports ((-webkit-backdrop-filter: blur(4px)) or (backdrop-filter: blur(4px))) {
-      #hud-top, #hud-bottom {
-        background: rgba(243, 234, 216, 0.88);
-        -webkit-backdrop-filter: blur(4px);
-        backdrop-filter: blur(4px);
-      }
-    }
-    #hud-title {
-      display: flex;
-      align-items: center;
       font-size: 13px;
       line-height: 18px;
-      font-weight: 700;
+      font-weight: 500;
+      box-shadow: 0 0 0 1px var(--c-border), 0 4px 12px var(--c-shadow-amb);
+    }
+
+    /* HUD Shell — Two Clean Left Alignment Lines, Zero Glassmorphism */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      transition: opacity var(--dur-base) var(--ease-out);
+    }
+    #hud.is-dimmed { opacity: 0.28; }
+
+    /* Top-Left Status Plaque */
+    #hud-top {
+      position: absolute;
+      left: var(--sp-6);
+      top: calc(env(safe-area-inset-top) + var(--sp-6));
+      background: var(--c-surface);
+      border-radius: var(--r-lg);
+      padding: var(--sp-3) var(--sp-4);
+      min-width: 192px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-1);
+      box-shadow: 0 0 0 1px var(--c-border), 0 1px 2px var(--c-shadow-edge), 0 8px 20px var(--c-shadow-amb);
+    }
+
+    #hud-title {
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 600;
       color: var(--c-ink);
       white-space: nowrap;
     }
-    #hud-title::before {
-      content: "";
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--c-chili);
-      margin-right: 6px;
-      flex-shrink: 0;
-    }
+
     #hud-sub {
-      font-family: "DIN Alternate", "Roboto Condensed", "PingFang SC", "Noto Sans SC", Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
       font-variant-numeric: tabular-nums;
-      font-size: 12px;
-      line-height: 16px;
+      font-size: 13px;
+      line-height: 18px;
       font-weight: 500;
-      color: var(--c-ink-60);
+      color: var(--c-ink-secondary);
       white-space: nowrap;
     }
+    #stat-sep {
+      color: var(--c-ink-disabled);
+    }
+    #stat-coins {
+      transition: color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+      display: inline-block;
+    }
+    #stat-coins.is-bump {
+      color: var(--c-gold);
+      font-weight: 600;
+      transform: translateY(-1px);
+    }
+
     #hud-bars {
-      position: absolute;
-      left: 4px;
-      bottom: -9px;
       display: flex;
+      gap: var(--sp-2);
+      margin-top: var(--sp-1);
     }
     .bar-seg {
       position: relative;
-      width: 28px;
+      flex: 1;
       height: 4px;
-      border-radius: 2px;
-      background: rgba(31, 26, 23, 0.18);
+      border-radius: var(--r-xs);
+      background: var(--c-border);
       overflow: hidden;
-      margin-right: 5px;
     }
-    .bar-seg:last-child { margin-right: 0; }
     .bar-seg::after {
       content: "";
       position: absolute;
-      top: 0; right: 0; bottom: 0; left: 0;
-      border-radius: 2px;
+      inset: 0;
+      border-radius: var(--r-xs);
+      background: var(--c-ink-secondary);
       transform-origin: left center;
       transform: scaleX(var(--v, 1));
-      transition: transform 200ms ease;
+      transition: transform var(--dur-base) var(--ease-out);
     }
-    .bar-seg.porcelain::after { background: var(--c-chili); }
-    .bar-seg.steel::after { background: var(--c-steel-lo); }
-    .bar-seg.curry::after { background: var(--c-curry); }
+
+    /* Bottom-Left Action Dock (Concentric: outer 16px = inner 8px + padding 8px) */
     #hud-bottom {
       position: absolute;
-      left: 50%;
-      bottom: 12px;
-      bottom: calc(12px + env(safe-area-inset-bottom));
-      width: 152px;
-      height: 44px;
-      margin-left: -76px;
-      border-radius: 22px;
-      background: rgba(243, 234, 216, 0.94);
+      left: var(--sp-6);
+      bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
+      border-radius: var(--r-lg);
+      background: var(--c-surface);
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      padding: 4px;
-      box-shadow: inset 0 0 0 1px rgba(31, 26, 23, 0.14), 0 2px 0 rgba(31, 26, 23, 0.22);
+      padding: var(--sp-2);
+      gap: var(--sp-2);
+      box-shadow: 0 0 0 1px var(--c-border), 0 1px 2px var(--c-shadow-edge), 0 8px 20px var(--c-shadow-amb);
       pointer-events: auto;
     }
+
     .hud-btn {
       border: 0;
-      background: transparent;
+      background: var(--c-surface-elev);
       color: var(--c-ink);
       font-family: inherit;
-      font-size: 13px;
-      line-height: 18px;
-      font-weight: 700;
-      height: 36px;
-      border-radius: 18px;
-      display: flex;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 600;
+      height: 44px;
+      padding: 0 var(--sp-4);
+      border-radius: var(--r-sm);
+      display: inline-flex;
       align-items: center;
       justify-content: center;
+      gap: var(--sp-2);
       cursor: pointer;
-      outline: none;
-      transition: transform 100ms ease, opacity 160ms ease;
+      white-space: nowrap;
+      box-shadow: inset 0 0 0 1px var(--c-border);
+      transition: transform var(--dur-instant) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
     }
-    .hud-btn:active {
-      transform: translateY(1px);
+    @media (hover: hover) {
+      .hud-btn:not(:disabled):hover {
+        background: var(--c-surface-hover);
+      }
+      #btn-checkout.is-ready:hover {
+        background: var(--c-accent-hover);
+      }
+    }
+    .hud-btn:not(:disabled):active {
+      transform: scale(0.98);
+      background: var(--c-surface-pressed);
     }
     .hud-btn:disabled {
-      opacity: 0.38;
+      background: var(--c-surface-disabled);
+      color: var(--c-ink-disabled);
+      box-shadow: none;
       cursor: default;
     }
+
     #btn-mute {
-      width: 40px;
-      background: var(--c-porcelain-deep);
+      width: 44px;
+      padding: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--c-ink-secondary);
     }
-    #btn-mute.is-muted svg { opacity: 0.45; }
-    #btn-card {
-      flex: 1;
-      margin-left: 4px;
-      background: var(--c-porcelain);
-      box-shadow: inset 0 0 0 1px rgba(31, 26, 23, 0.14);
+    #btn-mute.is-muted {
+      color: var(--c-ink-disabled);
     }
-    #btn-card.is-pulse {
-      animation: btnPulse 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    @media (hover: hover) {
+      #btn-mute:hover {
+        background: var(--c-surface-hover);
+        color: var(--c-ink);
+      }
+    }
+
+    /* Sole Primary Action Accent when Ready to Pay */
+    #btn-checkout.is-ready {
+      background: var(--c-accent);
+      color: var(--c-accent-ink);
+      box-shadow: none;
+    }
+    .hud-btn.is-pulse {
+      animation: btnPulse var(--dur-slow) var(--ease-out);
     }
     @keyframes btnPulse {
       0% { transform: scale(1); }
-      50% { transform: scale(1.08); }
+      45% { transform: scale(1.04); }
       100% { transform: scale(1); }
     }
-    #sticker {
+
+    /* Close-Up Natural Subtitle (Tap anywhere on screen to return) */
+    #closeup-caption {
       position: fixed;
-      z-index: 35;
+      left: 50%;
+      top: calc(env(safe-area-inset-top) + var(--sp-16));
+      transform: translateX(-50%) translateY(8px);
+      z-index: 50;
       pointer-events: none;
-      background: var(--c-porcelain);
+      max-width: min(340px, 84vw);
+      padding: var(--sp-2) var(--sp-4);
+      border-radius: var(--r-pill);
+      background: var(--c-surface-elev);
       color: var(--c-ink);
-      border: 2px solid var(--c-ink);
-      border-radius: 6px;
-      padding: 3px 10px;
-      font-size: 20px;
-      line-height: 26px;
-      font-weight: 800;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 500;
+      text-align: center;
+      opacity: 0;
+      box-shadow: 0 0 0 1px var(--c-border), 0 8px 24px var(--c-shadow-amb);
+      transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+    }
+    #closeup-caption.is-show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Toast & First-Time Micro-Hint */
+    #toast-tip {
+      position: fixed;
+      left: 50%;
+      bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(8px);
+      z-index: 50;
+      pointer-events: none;
+      padding: var(--sp-2) var(--sp-4);
+      border-radius: var(--r-pill);
+      background: var(--c-toast-bg);
+      color: var(--c-surface-elev);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
       white-space: nowrap;
       opacity: 0;
-      transform: translate(-50%, -100%) rotate(-4deg) scale(0.6);
-      box-shadow: 0 2px 0 rgba(31, 26, 23, 0.25);
+      box-shadow: 0 8px 24px var(--c-shadow-modal);
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
-    #sticker.is-gold {
-      border-color: var(--c-curry);
-      color: var(--c-chili);
-    }
-    #sticker.is-show {
+    #toast-tip.is-show {
       opacity: 1;
-      animation: stickerPop 240ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      transform: translateX(-50%) translateY(0);
     }
-    @keyframes stickerPop {
-      0% { opacity: 0; transform: translate(-50%, -100%) rotate(-4deg) scale(0.6); }
-      70% { opacity: 1; transform: translate(-50%, -100%) rotate(-4deg) scale(1.08); }
-      100% { opacity: 1; transform: translate(-50%, -100%) rotate(-4deg) scale(1); }
-    }
-    #combo-tag {
+
+    #onboard {
       position: fixed;
-      z-index: 34;
+      left: 50%;
+      bottom: calc(var(--sp-6) + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 10;
       pointer-events: none;
-      background: var(--c-curry);
+      opacity: 0;
+      transition: opacity var(--dur-base) var(--ease-out);
+    }
+    #onboard.is-show { opacity: 1; }
+    #onboard-tip {
+      display: inline-block;
+      padding: var(--sp-2) var(--sp-4);
+      border-radius: var(--r-pill);
+      background: var(--c-surface);
+      color: var(--c-ink-secondary);
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 0 0 1px var(--c-border), 0 4px 12px var(--c-shadow-amb);
+    }
+
+    /* Spatial Feedback Tags, Combo & Clear Stamp */
+    #sticker {
+      position: fixed;
+      z-index: 30;
+      pointer-events: none;
+      background: var(--c-surface-elev);
       color: var(--c-ink);
-      border: 1.5px solid var(--c-ink);
-      border-radius: 10px;
-      padding: 1px 8px;
-      font-family: "DIN Alternate", "Roboto Condensed", Arial, sans-serif;
+      border: 1px solid var(--c-border-strong);
+      border-radius: var(--r-pill);
+      padding: var(--sp-1) var(--sp-3);
       font-variant-numeric: tabular-nums;
       font-size: 13px;
       line-height: 18px;
-      font-weight: 800;
+      font-weight: 600;
+      white-space: nowrap;
       opacity: 0;
-      transform: translate(-50%, -100%) scale(0.8);
-      transition: opacity 160ms ease, transform 180ms ease;
+      transform: translate(-50%, -100%) translateY(4px);
+      box-shadow: 0 4px 12px var(--c-shadow-amb);
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+    }
+    #sticker.is-gold {
+      border-color: var(--c-gold);
+      color: var(--c-gold);
+    }
+    #sticker.is-show {
+      opacity: 1;
+      transform: translate(-50%, -100%) translateY(0);
+    }
+
+    #combo-tag {
+      position: fixed;
+      z-index: 30;
+      pointer-events: none;
+      background: var(--c-gold);
+      color: var(--c-surface-elev);
+      border-radius: var(--r-pill);
+      padding: var(--sp-1) var(--sp-3);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translate(-50%, -100%) translateY(4px);
+      box-shadow: 0 4px 12px var(--c-shadow-amb);
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
     }
     #combo-tag.is-show {
       opacity: 1;
-      transform: translate(-50%, -100%) scale(1);
+      transform: translate(-50%, -100%) translateY(0);
     }
+
     #stamp {
       position: fixed;
-      z-index: 36;
+      z-index: 30;
       pointer-events: none;
-      width: 96px;
-      height: 96px;
-      border-radius: 50%;
-      border: 4px solid var(--c-chili);
-      box-shadow: inset 0 0 0 3px var(--c-porcelain), inset 0 0 0 5px var(--c-chili);
-      background: radial-gradient(circle, rgba(211, 67, 42, 0.08) 1px, transparent 1.5px) 0 0 / 5px 5px, rgba(243, 234, 216, 0.16);
-      color: var(--c-chili);
-      font-size: 22px;
-      line-height: 28px;
-      font-weight: 800;
-      letter-spacing: 2px;
+      width: 88px;
+      height: 88px;
+      border-radius: var(--r-pill);
+      border: 3px solid var(--c-accent);
+      box-shadow: inset 0 0 0 3px var(--c-surface), inset 0 0 0 5px var(--c-accent);
+      background: var(--c-surface);
+      color: var(--c-accent);
+      font-size: 24px;
+      line-height: 30px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
       display: flex;
       align-items: center;
       justify-content: center;
       opacity: 0;
-      transform: translate(-50%, -50%) rotate(-12deg) scale(1.6);
-      transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translate(-50%, -50%) rotate(-12deg) scale(1.25);
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
     }
     #stamp.is-show {
       opacity: 0.94;
       transform: translate(-50%, -50%) rotate(-12deg) scale(1);
     }
-    #onboard {
-      position: fixed;
-      top: 0; right: 0; bottom: 0; left: 0;
-      z-index: 28;
-      pointer-events: none;
-      opacity: 0;
-      transition: opacity 260ms ease;
-    }
-    #onboard.is-show { opacity: 1; }
-    #onboard-hand {
-      position: absolute;
-      left: 78%;
-      top: 84%;
-      width: 38px;
-      height: 38px;
-      margin-left: -19px;
-      margin-top: -19px;
-      opacity: 0.85;
-      animation: ghostGuide 2.4s ease-in-out infinite;
-    }
-    @keyframes ghostGuide {
-      0% { transform: translate(0, 0) scale(1); opacity: 0; }
-      12% { transform: translate(0, 0) scale(0.92); opacity: 0.85; }
-      45% { transform: translate(-155px, -210px) scale(0.92); opacity: 0.9; }
-      78% { transform: translate(-78px, -410px) scale(1); opacity: 0.9; }
-      95% { transform: translate(-78px, -410px) scale(1.06); opacity: 0; }
-      100% { transform: translate(0, 0) scale(1); opacity: 0; }
-    }
-    #onboard-tip {
-      position: absolute;
-      left: 50%;
-      bottom: 72px;
-      bottom: calc(72px + env(safe-area-inset-bottom));
-      transform: translateX(-50%);
-      padding: 6px 14px;
-      border-radius: 12px;
-      background: rgba(243, 234, 216, 0.94);
-      color: var(--c-ink);
-      font-size: 13px;
-      line-height: 18px;
-      font-weight: 700;
-      white-space: nowrap;
-      box-shadow: inset 0 0 0 1px rgba(31, 26, 23, 0.14), 0 2px 0 rgba(31, 26, 23, 0.22);
-    }
+
+    /* Modals — Level 3 Elevation */
+    #checkout-modal,
     #card-modal {
       position: fixed;
-      top: 0; right: 0; bottom: 0; left: 0;
-      z-index: 50;
-      background: rgba(31, 26, 23, 0.58);
+      inset: 0;
+      z-index: 40;
+      background: var(--c-scrim);
       display: flex;
-      align-items: flex-end;
+      align-items: center;
       justify-content: center;
+      padding: var(--sp-6);
       opacity: 0;
       pointer-events: none;
-      transition: opacity 220ms ease;
+      transition: opacity var(--dur-base) var(--ease-out);
     }
+    #checkout-modal.is-open,
     #card-modal.is-open {
       opacity: 1;
       pointer-events: auto;
     }
+
+    #checkout-sheet,
     #card-sheet {
       position: relative;
       width: 100%;
-      max-width: 420px;
-      background: var(--c-porcelain);
-      border-radius: 16px 16px 0 0;
-      padding: 18px 18px 20px;
-      padding-bottom: calc(20px + env(safe-area-inset-bottom));
-      box-shadow: 0 -2px 0 rgba(31, 26, 23, 0.2);
-      transform: translateY(100%);
-      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      max-width: 384px;
+      background: var(--c-surface);
+      border-radius: var(--r-lg);
+      padding: var(--sp-6);
+      box-shadow: 0 0 0 1px var(--c-border), 0 2px 4px var(--c-shadow-edge), 0 16px 40px var(--c-shadow-modal);
+      transform: translateY(8px);
+      transition: transform var(--dur-slow) var(--ease-out);
       display: flex;
       flex-direction: column;
       align-items: center;
     }
+    #checkout-modal.is-open #checkout-sheet,
     #card-modal.is-open #card-sheet {
       transform: translateY(0);
     }
-    #btn-card-close {
-      position: absolute;
-      top: 10px;
-      right: 12px;
-      width: 32px;
-      height: 32px;
-      border: 0;
-      border-radius: 16px;
-      background: var(--c-porcelain-deep);
-      color: var(--c-ink);
-      font-size: 18px;
-      line-height: 32px;
-      font-weight: 700;
-      cursor: pointer;
+    #checkout-sheet {
+      background: var(--c-receipt);
+      align-items: stretch;
     }
+
+    .sheet-close {
+      position: absolute;
+      top: var(--sp-3);
+      right: var(--sp-3);
+      width: 44px;
+      height: 44px;
+      border: 0;
+      border-radius: var(--r-sm);
+      background: transparent;
+      color: var(--c-ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    }
+    @media (hover: hover) {
+      .sheet-close:hover {
+        background: var(--c-border);
+        color: var(--c-ink);
+      }
+    }
+
+    #checkout-header {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-1);
+      padding-right: var(--sp-12);
+      padding-bottom: var(--sp-4);
+      border-bottom: 1px dashed var(--c-border-strong);
+    }
+    #checkout-title {
+      font-size: 18px;
+      line-height: 24px;
+      font-weight: 600;
+      color: var(--c-ink);
+    }
+    #checkout-balance-wrap {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--c-ink-secondary);
+    }
+    #checkout-balance {
+      color: var(--c-ink);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #checkout-items {
+      padding: var(--sp-4) 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      border-bottom: 1px dashed var(--c-border-strong);
+    }
+    .bill-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 500;
+      color: var(--c-ink);
+    }
+    .bill-row.is-muted {
+      color: var(--c-ink-secondary);
+    }
+    .bill-price {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      text-align: right;
+    }
+
+    #checkout-total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: var(--sp-4) 0;
+    }
+    #checkout-total-label {
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 500;
+      color: var(--c-ink-secondary);
+    }
+    #checkout-total {
+      font-variant-numeric: tabular-nums;
+      font-size: 24px;
+      line-height: 30px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--c-ink);
+    }
+
+    #checkout-note {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: var(--c-ink-secondary);
+      margin-bottom: var(--sp-4);
+    }
+    #checkout-note.is-empty {
+      display: none;
+    }
+
+    #checkout-paid-stamp {
+      position: absolute;
+      right: var(--sp-6);
+      top: var(--sp-16);
+      width: 72px;
+      height: 72px;
+      border-radius: var(--r-pill);
+      border: 2px solid var(--c-accent);
+      box-shadow: inset 0 0 0 2px var(--c-receipt), inset 0 0 0 3px var(--c-accent);
+      color: var(--c-accent);
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: rotate(-14deg) scale(1.2);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-base) var(--ease-out);
+    }
+    #checkout-paid-stamp.is-show {
+      opacity: 0.92;
+      transform: rotate(-14deg) scale(1);
+    }
+
+    #checkout-actions,
+    #card-actions {
+      width: 100%;
+      display: flex;
+      gap: var(--sp-3);
+    }
+    #card-actions {
+      margin-top: var(--sp-4);
+    }
+
+    .act-btn {
+      flex: 1;
+      height: 44px;
+      padding: 0 var(--sp-4);
+      border: 0;
+      border-radius: var(--r-sm);
+      background: var(--c-surface-elev);
+      color: var(--c-ink);
+      box-shadow: inset 0 0 0 1px var(--c-border-strong);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform var(--dur-instant) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+    }
+    .act-btn:active { transform: scale(0.98); }
+    @media (hover: hover) {
+      .act-btn:hover { background: var(--c-surface-hover); }
+    }
+
+    .act-btn.is-primary,
+    #btn-new-table,
+    #btn-post {
+      background: var(--c-accent);
+      color: var(--c-accent-ink);
+      box-shadow: none;
+    }
+    @media (hover: hover) {
+      .act-btn.is-primary:hover,
+      #btn-new-table:hover,
+      #btn-post:hover {
+        background: var(--c-accent-hover);
+      }
+    }
+
+    #btn-pay-coins {
+      width: 100%;
+      background: var(--c-ink);
+      color: var(--c-surface-elev);
+      box-shadow: none;
+    }
+    #btn-pay-coins.is-primary {
+      background: var(--c-accent);
+      color: var(--c-accent-ink);
+    }
+
+    #btn-new-table,
+    #btn-checkout-card {
+      display: none;
+    }
+
     #card-img {
       display: block;
-      width: 78%;
-      max-width: 310px;
-      border-radius: 12px;
-      border: 1.5px solid var(--c-porcelain-deep);
-      box-shadow: 0 2px 0 rgba(31, 26, 23, 0.18);
-      background: var(--c-kraft);
+      width: 84%;
+      max-width: 304px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--c-border);
+      background: var(--c-receipt);
       -webkit-user-select: auto;
       user-select: auto;
       -webkit-touch-callout: default;
     }
     #card-sheet::after {
       content: attr(data-hint);
-      margin-top: 8px;
+      margin-top: var(--sp-2);
       font-size: 12px;
       line-height: 16px;
-      color: var(--c-ink-60);
+      font-weight: 500;
+      color: var(--c-ink-secondary);
       min-height: 16px;
     }
-    #card-actions {
-      width: 100%;
-      display: flex;
-      margin-top: 12px;
-    }
-    .act-btn {
-      flex: 1;
-      height: 44px;
-      border: 0;
-      border-radius: 22px;
-      font-family: inherit;
-      font-size: 13px;
-      line-height: 18px;
-      font-weight: 700;
-      cursor: pointer;
-      box-shadow: 0 2px 0 rgba(31, 26, 23, 0.22);
-      transition: transform 100ms ease, background-color 180ms ease;
-    }
-    .act-btn:active { transform: translateY(1px); }
-    #btn-save {
-      background: var(--c-ink);
-      color: var(--c-porcelain);
-      margin-right: 10px;
-    }
     #btn-save.is-saved {
-      background: var(--c-basil);
-      color: var(--c-porcelain);
+      background: var(--c-success);
+      color: var(--c-surface-elev);
+      box-shadow: none;
     }
-    #btn-post {
-      background: var(--c-chili);
-      color: var(--c-porcelain);
+
+    @media (max-width: 600px) {
+      #hud-top {
+        left: var(--sp-4);
+        top: calc(env(safe-area-inset-top) + var(--sp-4));
+      }
+      #hud-bottom {
+        left: var(--sp-4);
+        bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
+      }
+      #toast-tip,
+      #onboard {
+        bottom: calc(var(--sp-24) + env(safe-area-inset-bottom));
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
@@ -457,37 +756,70 @@
   <div id="hud">
     <div id="hud-top">
       <div id="hud-title">嘎抛饭喂奶蛙</div>
-      <div id="hud-sub">第 1 碗 · 已喂 0 口</div>
-      <div id="hud-bars">
-        <div id="bar-porcelain" class="bar-seg porcelain"></div>
-        <div id="bar-steel" class="bar-seg steel"></div>
-        <div id="bar-curry" class="bar-seg curry"></div>
+      <div id="hud-sub">
+        <span id="stat-bites">0 口</span>
+        <span id="stat-sep" aria-hidden="true">·</span>
+        <span id="stat-coins">0 奶币</span>
+      </div>
+      <div id="hud-bars" aria-hidden="true">
+        <div id="bar-porcelain" class="bar-seg"></div>
+        <div id="bar-steel" class="bar-seg"></div>
+        <div id="bar-curry" class="bar-seg"></div>
       </div>
     </div>
 
     <div id="hud-bottom">
-      <button id="btn-mute" class="hud-btn" type="button" disabled aria-label="静音切换">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
+      <button id="btn-mute" class="hud-btn" type="button" disabled aria-label="静音" aria-pressed="false">
+        <svg id="icon-sound-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M18.5 5.5a9 9 0 010 13"/></svg>
+        <svg id="icon-sound-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6"/><path d="M16 9l6 6"/></svg>
       </button>
+      <button id="btn-checkout" class="hud-btn" type="button" disabled>结账</button>
       <button id="btn-card" class="hud-btn" type="button" disabled>战绩卡</button>
     </div>
   </div>
 
-  <div id="sticker"></div>
-  <div id="combo-tag"></div>
-  <div id="stamp">光盘</div>
+  <div id="closeup-caption" role="status" aria-live="polite"></div>
+  <div id="toast-tip" role="status" aria-live="polite"></div>
+  <div id="sticker" aria-hidden="true"></div>
+  <div id="combo-tag" aria-hidden="true"></div>
+  <div id="stamp" aria-hidden="true">光盘</div>
 
   <div id="onboard">
-    <svg id="onboard-hand" viewBox="0 0 36 36" fill="none"><path d="M18 4a3 3 0 013 3v8h1.5a2.5 2.5 0 012.5 2.5V19h1a2.5 2.5 0 012.5 2.5v3.5c0 4.5-3.5 8-8 8h-3.5c-3.8 0-6.5-2.2-8-5.5L6.5 21a2.3 2.3 0 013.8-2.6L15 22V7a3 3 0 013-3z" fill="#F3EAD8" stroke="#1F1A17" stroke-width="2"/></svg>
-    <span id="onboard-tip">按住任意处，舀一口喂奶蛙</span>
+    <span id="onboard-tip">拖勺喂饭 · 戳躺蛙吐币</span>
   </div>
 
-  <div id="card-modal">
+  <div id="checkout-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-title">
+    <div id="checkout-sheet">
+      <button id="btn-checkout-close" class="sheet-close" type="button" aria-label="关闭账单">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
+      <div id="checkout-header">
+        <span id="checkout-title">本桌账单</span>
+        <span id="checkout-balance-wrap">钱包 <strong id="checkout-balance">0 奶币</strong></span>
+      </div>
+      <div id="checkout-items"></div>
+      <div id="checkout-total-row">
+        <span id="checkout-total-label">应付</span>
+        <span id="checkout-total">0 奶币</span>
+      </div>
+      <div id="checkout-note" class="is-empty"></div>
+      <div id="checkout-paid-stamp">已结清</div>
+      <div id="checkout-actions">
+        <button id="btn-pay-coins" class="act-btn" type="button">回去喂饭</button>
+        <button id="btn-new-table" class="act-btn" type="button">再来一桌</button>
+        <button id="btn-checkout-card" class="act-btn" type="button">战绩卡</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="card-modal" role="dialog" aria-modal="true" aria-label="干饭战绩卡">
     <div id="card-sheet" data-hint="">
-      <button id="btn-card-close" type="button" aria-label="关闭">×</button>
+      <button id="btn-card-close" class="sheet-close" type="button" aria-label="关闭战绩卡">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
       <img id="card-img" alt="奶蛙干饭战绩卡" />
       <div id="card-actions">
-        <button id="btn-save" class="act-btn" type="button">保存到相册</button>
+        <button id="btn-save" class="act-btn" type="button">保存图片</button>
         <button id="btn-post" class="act-btn" type="button">发小红书</button>
       </div>
     </div>

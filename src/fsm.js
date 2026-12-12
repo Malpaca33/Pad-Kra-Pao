@@ -5,12 +5,51 @@ function smoothstep(e0, e1, x) {
   return t * t * (3 - 2 * t);
 }
 
-export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bus }) {
+function rayHitsEllipsoid(ro, rd, cx, cy, cz, rx, ry, rz) {
+  if (!ro || !rd) return -1;
+  const ox = (ro.x - cx) / rx;
+  const oy = (ro.y - cy) / ry;
+  const oz = (ro.z - cz) / rz;
+  const dx = rd.x / rx;
+  const dy = rd.y / ry;
+  const dz = rd.z / rz;
+  const a = dx * dx + dy * dy + dz * dz;
+  const b = ox * dx + oy * dy + oz * dz;
+  const c = ox * ox + oy * oy + oz * oz - 1.0;
+  const disc = b * b - a * c;
+  if (disc < 0 || a <= 1e-8) return -1;
+  const t = (-b - Math.sqrt(disc)) / a;
+  return t > 0 ? t : -1;
+}
+
+function rayAtPlaneY(ro, rd, planeY, out) {
+  if (!ro || !rd || Math.abs(rd.y) < 1e-5) return false;
+  const t = (planeY - ro.y) / rd.y;
+  if (t <= 0) return false;
+  out.set(ro.x + rd.x * t, planeY, ro.z + rd.z * t);
+  return true;
+}
+
+const CLOSEUP_LINES = {
+  rice: ['米饭裹着肉汁真香', '热乎乎的真舒服', '慢点喂，吃得完'],
+  meat: ['稍微有点辣，特下饭', '这口肉末够香', '辣得刚好，再来一口'],
+  egg: ['流心蛋拌饭最稳了', '蛋黄裹在饭上好香', '这口流心太满足了'],
+  curry: ['鱼蛋好弹牙', '咖喱味够足', '一口一颗刚好'],
+  cucumber: ['青瓜脆脆的正好解辣', '嚼着好清爽'],
+  poke: ['戳我干嘛，还没吃饱呢', '肚子还有空位，继续喂', '今天这桌吃得真开心']
+};
+
+function pickCloseupLine(key) {
+  const list = CLOSEUP_LINES[key] || CLOSEUP_LINES.rice;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, storage, checkout, bus }) {
   const { anchors, meshes } = rig;
 
   let state = 'IDLE'; // IDLE | SCOOPING | CARRYING | ANTICIPATION | CHEWING | REFILL
   let pointerDown = false;
-  let heldFood = null; // { foodType, plateKey }
+  let heldFood = null;
   let scoopTarget = null;
   let scoopDistPx = 0;
   let scoopDwell = 0;
@@ -22,26 +61,30 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
   let comboCount = 0;
   let lastChewEndTs = 0;
   let shakeCooldown = 0;
+  let bitesSinceCloseup = 0;
+  let closeupActive = false;
+  let closeupTimer = 0;
+  let dismissingCloseup = false;
 
-  // Spoon kinematics
   const spoonPos = anchors.spoonRest.clone();
   const spoonTarget = anchors.spoonRest.clone();
   const prevSpoonGround = anchors.spoonRest.clone();
   let spoonFlyTimer = 0;
-  let tapPokeTimer = 0;
-  const tapPokePos = new Vector3();
+  let spoonEngaged = false;
   let swayAngle = 0;
   let swayVel = 0;
+  let liftPitch = 0;
   let jitterTimer = 0;
   let zoomTimer = 0;
 
-  // Refill animation
-  let refillKey = null;
-  let refillTimer = 0;
+  let serveTimer = 0;
+  let serveRefilled = false;
   const refillVec = new Vector3();
 
   const projVec = new Vector3();
   const mouthProjVec = new Vector3();
+  const tmpPt = new Vector3();
+  const rayHitPt = new Vector3();
 
   function projectToScreen(worldPos, out) {
     const { width, height } = rendererRig.getSize();
@@ -60,59 +103,177 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
 
   function getMouthScreenPos() {
     const { width, height } = rendererRig.getSize();
-    // Use actual projected mouth anchor blended cleanly toward spec (0.56W, 0.30H)
     projectToScreen(anchors.mouth, mouthProjVec);
     return {
-      x: mouthProjVec.x || width * 0.56,
+      x: mouthProjVec.x || width * 0.54,
       y: mouthProjVec.y || height * 0.30
     };
   }
 
-  function computeCarryHeight(g) {
-    const dMouth = Math.hypot(g.x - anchors.mouth.x, g.z - anchors.mouth.z);
-    const hRest = 0.012;
-    const hMouth = anchors.mouth.y;
-    const t = 1 - smoothstep(0.08, 0.35, dMouth);
-    return hRest + (hMouth - hRest) * t;
+  function triggerCloseup(reason, mood) {
+    closeupActive = true;
+    closeupTimer = 2.3;
+    rendererRig.setChatMode(true);
+    frog.setChatFacing(true);
+    const text = pickCloseupLine(reason);
+    const syllables = Math.max(4, Math.min(8, Math.round(text.length / 2.2)));
+    frog.startTalk(mood || 'happy', 1.35);
+    audio.gibberish(syllables, mood || 'happy');
+    bus.emit('closeup:caption', { text, show: true });
+    bus.emit('closeup:state', { active: true });
   }
 
-  function handleTap(rawGround, sx, sy) {
-    const { scale } = rendererRig.getSize();
-    tapPokeTimer = 0.16;
-    tapPokePos.set(rawGround.x, 0.035, rawGround.z);
+  function endCloseup() {
+    if (!closeupActive && closeupTimer <= 0) return;
+    closeupActive = false;
+    closeupTimer = 0;
+    rendererRig.setChatMode(false);
+    frog.setChatFacing(false);
+    bus.emit('closeup:caption', { text: '', show: false });
+    bus.emit('closeup:state', { active: false });
+  }
 
-    // 1. Check frog hit
+  function getClearanceY(x, z, isScooping) {
+    let minY = 0.038;
+
+    const dPorc = Math.hypot(x - anchors.platePorcelain.x, z - anchors.platePorcelain.z);
+    const rP = anchors.plateRadius || 0.13;
+    if (dPorc < rP + 0.03) {
+      const floor = anchors.platePorcFloorY || 0.030;
+      const inRim = dPorc > rP - 0.025;
+      minY = Math.max(minY, isScooping && !inRim ? floor + 0.024 : floor + 0.044);
+    }
+
+    const ax = (anchors.steelAxes && anchors.steelAxes[0]) || 0.149;
+    const az = (anchors.steelAxes && anchors.steelAxes[1]) || 0.113;
+    const dSteel = Math.hypot((x - anchors.plateSteel.x) / (ax + 0.025), (z - anchors.plateSteel.z) / (az + 0.025));
+    if (dSteel < 1.0) {
+      const floor = anchors.plateSteelFloorY || 0.019;
+      const inRim = dSteel > 0.78;
+      minY = Math.max(minY, isScooping && !inRim ? floor + 0.024 : floor + 0.044);
+    }
+
+    const bw = ((anchors.boxSize && anchors.boxSize[0]) || 0.20) * 0.5 + 0.025;
+    const bd = ((anchors.boxSize && anchors.boxSize[2]) || 0.158) * 0.5 + 0.025;
+    if (Math.abs(x - anchors.curryBox.x) < bw && Math.abs(z - anchors.curryBox.z) < bd) {
+      const inWall = Math.abs(x - anchors.curryBox.x) > bw - 0.035 || Math.abs(z - anchors.curryBox.z) > bd - 0.035;
+      minY = Math.max(minY, isScooping && !inWall ? 0.056 : 0.076);
+    }
+
+    return minY;
+  }
+
+  function resolveSpoonTarget(aimX, aimY, carrying, isScooping) {
     const ms = getMouthScreenPos();
-    if (Math.hypot(sx - ms.x, sy - ms.y) < 75 * scale) {
-      frog.triggerPoke();
-      audio.squeak();
+    const { scale } = rendererRig.getSize();
+    const dMouthPx = Math.hypot(aimX - ms.x, aimY - ms.y);
+
+    if (carrying) {
+      const approach = 1 - smoothstep(42 * scale, 175 * scale, dMouthPx);
+      const planeY = 0.095 + (anchors.mouth.y - 0.095) * approach;
+      input.screenToPlaneY(aimX, aimY, planeY, tmpPt);
+
+      const frogFrontZ = anchors.mouth.z + 0.036;
+      if (tmpPt.z < frogFrontZ) {
+        const dFrogX = Math.abs(tmpPt.x - anchors.frogPos.x);
+        if (dFrogX < 0.14) {
+          tmpPt.z = frogFrontZ;
+        }
+      }
+      const clearance = getClearanceY(tmpPt.x, tmpPt.z, false) + 0.022;
+      tmpPt.y = Math.max(planeY, clearance);
+      return tmpPt;
+    }
+
+    input.screenToPlaneY(aimX, aimY, 0.042, tmpPt);
+    const frogFrontZ = anchors.frogPos.z + 0.11;
+    if (tmpPt.z < frogFrontZ && Math.abs(tmpPt.x - anchors.frogPos.x) < 0.13) {
+      tmpPt.z = frogFrontZ;
+    }
+    tmpPt.y = getClearanceY(tmpPt.x, tmpPt.z, isScooping);
+    return tmpPt;
+  }
+
+  function handleTap(e) {
+    const ro = e.rayOrigin;
+    const rd = e.rayDir;
+    const rawGround = e.rawGround;
+
+    // 1. Tap any 3D banknote on the table -> collect +50,000 Naiwa coins
+    if (checkout && checkout.tryCollectBillByRay(ro, rd, rawGround)) {
       return;
     }
 
-    // 2. Check egg yolk poke
-    if (Math.hypot(rawGround.x - anchors.yolk0.x, rawGround.z - anchors.yolk0.z) < 0.055) {
-      if (food.pokeYolk(0)) {
-        audio.pokeYolk();
+    // 2. 3D volume ray-test against standing Naiwa, lying Naiwa, and table bottles
+    const hits = [];
+
+    const fp = anchors.frogPos;
+    const tFrog = rayHitsEllipsoid(ro, rd, fp.x, fp.y + 0.158, fp.z + 0.015, 0.092, 0.162, 0.088);
+    if (tFrog > 0) hits.push({ kind: 'frog', t: tFrog });
+
+    const ps = anchors.propStand;
+    const tLying = rayHitsEllipsoid(ro, rd, ps.x, ps.y + 0.088, ps.z, 0.078, 0.105, 0.085);
+    if (tLying > 0) hits.push({ kind: 'lying', t: tLying });
+
+    const pivots = anchors.propPivots || [];
+    const bottleSpecs = [
+      { idx: 2, cy: 0.058, rx: 0.046, ry: 0.064, rz: 0.046 },
+      { idx: 3, cy: 0.098, rx: 0.042, ry: 0.104, rz: 0.042 },
+      { idx: 4, cy: 0.122, rx: 0.044, ry: 0.128, rz: 0.044 }
+    ];
+    for (let i = 0; i < bottleSpecs.length; i++) {
+      const bs = bottleSpecs[i];
+      const pv = pivots[bs.idx];
+      if (!pv) continue;
+      const tb = rayHitsEllipsoid(ro, rd, pv.x, pv.y + bs.cy, pv.z, bs.rx, bs.ry, bs.rz);
+      if (tb > 0) hits.push({ kind: 'prop', propIdx: bs.idx, t: tb });
+    }
+
+    if (hits.length > 0) {
+      hits.sort((a, b) => a.t - b.t);
+      const best = hits[0];
+      if (best.kind === 'frog') {
+        frog.triggerPoke();
+        triggerCloseup('poke', 'shy');
         return;
       }
-    }
-    if (Math.hypot(rawGround.x - anchors.yolk1.x, rawGround.z - anchors.yolk1.z) < 0.055) {
-      if (food.pokeYolk(1)) {
-        audio.pokeYolk();
+      if (best.kind === 'lying') {
+        endCloseup();
+        bus.emit('checkout:spitOne');
+        return;
+      }
+      if (best.kind === 'prop') {
+        food.triggerPropBounce(best.propIdx);
+        audio.propTap();
         return;
       }
     }
 
-    // 3. Check props tap (lying Naiwa stand / 50000 bill)
-    const propIdx = food.hitTestProp(rawGround);
-    if (propIdx >= 0) {
-      food.triggerPropBounce(propIdx);
-      audio.propTap();
-      return;
+    // 3. Tap egg yolk (unclamped plane at yolk height)
+    if (rayAtPlaneY(ro, rd, anchors.yolk0.y, rayHitPt)) {
+      if (Math.hypot(rayHitPt.x - anchors.yolk0.x, rayHitPt.z - anchors.yolk0.z) <= 0.048) {
+        if (food.pokeYolk(0)) {
+          audio.pokeYolk();
+          return;
+        }
+      }
+    }
+    if (rayAtPlaneY(ro, rd, anchors.yolk1.y, rayHitPt)) {
+      if (Math.hypot(rayHitPt.x - anchors.yolk1.x, rayHitPt.z - anchors.yolk1.z) <= 0.048) {
+        if (food.pokeYolk(1)) {
+          audio.pokeYolk();
+          return;
+        }
+      }
     }
 
-    // Gentle spoon tap on table/plate
-    audio.rimTap(rawGround.x > 0);
+    // 4. Only clink if the user explicitly tapped a dish; tapping blank space or empty table stays silent
+    if (rawGround) {
+      const dishHit = food.hitTestZone(rawGround);
+      if (dishHit && (dishHit.zone === 'porcelain' || dishHit.zone === 'steel')) {
+        audio.rimTap(dishHit.zone === 'steel');
+      }
+    }
   }
 
   function completeBite() {
@@ -121,20 +282,18 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
     heldFood = null;
     food.setSpoonFoodVisual(null);
 
-    hitstop = 0.06;
-    jitterTimer = 0.09;
-    zoomTimer = 0.40;
+    hitstop = 0.05;
+    jitterTimer = 0.08;
+    zoomTimer = 0.36;
     mouthHoldMs = 0;
 
-    // Combo check (within 1.8s of previous chew end)
     const now = performance.now();
-    if (lastChewEndTs > 0 && now - lastChewEndTs <= 1800) {
+    if (lastChewEndTs > 0 && now - lastChewEndTs <= 2200) {
       comboCount++;
     } else {
       comboCount = 1;
     }
 
-    // Persist stats
     const st = storage.get();
     st.bites++;
     if (st.byFood[foodType] !== undefined) st.byFood[foodType]++;
@@ -149,7 +308,6 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
     chewLeft = frog.startChew(foodType);
     setState('CHEWING');
 
-    // Emit bite particles
     const headPos = anchors.mouth.clone();
     if (foodType === 'rice') fx.burst('rice', headPos, 3);
     else if (foodType === 'meat') {
@@ -159,6 +317,21 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
     else if (foodType === 'curry') fx.burst('curry', headPos, 2);
     else if (foodType === 'cucumber') fx.burst('cucumber', headPos, 4);
 
+    if (comboCount >= 3) {
+      food.triggerPropBounce(0);
+    }
+
+    bitesSinceCloseup++;
+    if (bitesSinceCloseup >= 5) {
+      bitesSinceCloseup = 0;
+      const mood = foodType === 'meat' ? 'spicy' : 'happy';
+      setTimeout(() => {
+        if (!pointerDown && state !== 'REFILL') {
+          triggerCloseup(foodType, mood);
+        }
+      }, 420);
+    }
+
     bus.emit('bite:done', {
       foodType,
       bites: st.bites,
@@ -167,78 +340,130 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
     });
   }
 
-  function startRefill(plateKey) {
-    refillKey = plateKey;
-    refillTimer = 1.2;
-    hitstop = 0.06;
-    pointerDown = false;
-    setState('REFILL');
-
+  function handlePlateCleared(plateKey) {
     const st = storage.get();
     st.clears++;
     storage.scheduleSave();
 
+    food.triggerPropBounce(0);
+
     const anchor = plateKey === 'porcelain' ? anchors.platePorcelain
       : (plateKey === 'steel' ? anchors.plateSteel : anchors.curryBox);
     const sp = projectToScreen(anchor, projVec);
-    bus.emit('refill:start', { plateKey, x: sp.x, y: sp.y, clears: st.clears, bites: st.bites });
+    const allCleared = food.areAllCleared();
+    bus.emit('plate:cleared', {
+      plateKey,
+      x: sp.x,
+      y: sp.y,
+      clears: st.clears,
+      bites: st.bites,
+      allCleared
+    });
+    if (allCleared) {
+      bus.emit('meal:allCleared');
+    }
+  }
+
+  function startServeNewTable() {
+    endCloseup();
+    serveTimer = 0.95;
+    serveRefilled = false;
+    pointerDown = false;
+    spoonEngaged = false;
+    heldFood = null;
+    food.setSpoonFoodVisual(null);
+    setState('REFILL');
     audio.refillSlide();
   }
+
+  bus.on('meal:serveNew', startServeNewTable);
+  bus.on('closeup:dismiss', endCloseup);
 
   bus.on('input:down', (e) => {
     audio.unlock();
     if (state === 'REFILL') return;
-    pointerDown = true;
-    spoonFlyTimer = 0.12;
-    spoonTarget.set(e.ground.x, heldFood ? computeCarryHeight(e.ground) : 0.025, e.ground.z);
-    prevSpoonGround.copy(e.ground);
 
-    if (heldFood && state !== 'CHEWING') {
-      audio.pickup();
-      setState('CARRYING');
+    // Any touch/click while in closeup (or while camera is zoomed in) exits cleanly back to the table
+    const blend = rendererRig.getChatBlend ? rendererRig.getChatBlend() : 0;
+    if (closeupActive || blend > 0.16) {
+      endCloseup();
+      dismissingCloseup = true;
+      pointerDown = true;
+      spoonEngaged = false;
+      return;
+    }
+
+    dismissingCloseup = false;
+    pointerDown = true;
+    // Do not teleport spoon on initial press; engage spoon smoothly once pointer drags
+    spoonEngaged = Boolean(heldFood);
+    if (spoonEngaged) {
+      spoonFlyTimer = 0.08;
+      const target = resolveSpoonTarget(e.aimX, e.aimY, true, false);
+      spoonTarget.copy(target);
+      prevSpoonGround.copy(target);
+      if (state !== 'CHEWING') {
+        audio.pickup();
+        setState('CARRYING');
+      }
     }
   });
 
   bus.on('input:move', (e) => {
     if (!pointerDown || state === 'REFILL') return;
     const { scale } = rendererRig.getSize();
+
+    if (dismissingCloseup) {
+      const blend = rendererRig.getChatBlend ? rendererRig.getChatBlend() : 0;
+      if (e.movedMax < 22 * scale || blend > 0.42) return;
+      dismissingCloseup = false;
+    }
+
     if (e.movedMax < 6 * scale) return;
 
-    // Rim tap sound when crossing plate boundary
     const hit = food.hitTestZone(e.ground);
+    if (!spoonEngaged) {
+      spoonEngaged = true;
+      spoonFlyTimer = 0.08;
+      const initTarget = resolveSpoonTarget(e.aimX, e.aimY, Boolean(heldFood), Boolean(hit));
+      spoonTarget.copy(initTarget);
+      prevSpoonGround.copy(initTarget);
+    }
+
     const zoneNow = hit ? hit.zone : null;
     if (zoneNow !== lastZone && (zoneNow === 'porcelain' || zoneNow === 'steel')) {
       audio.rimTap(zoneNow === 'steel');
     }
     lastZone = zoneNow;
 
-    // Velocity sway impulse
-    const vx = (e.ground.x - prevSpoonGround.x) * 40;
-    swayVel += Math.max(-10, Math.min(10, -vx));
-    prevSpoonGround.copy(e.ground);
+    const target = resolveSpoonTarget(e.aimX, e.aimY, Boolean(heldFood), Boolean(hit));
+    const vx = (target.x - prevSpoonGround.x) * 32;
+    swayVel += Math.max(-8, Math.min(8, -vx));
+    prevSpoonGround.copy(target);
+    spoonTarget.copy(target);
 
     if (!heldFood) {
-      // Empty spoon -> try scooping
-      spoonTarget.set(e.ground.x, hit ? (hit.height + 0.004) : 0.022, e.ground.z);
       if (hit) {
         if (state === 'IDLE') {
           audio.pickup();
           setState('SCOOPING');
         }
-        // Unpoked egg just wobbles, cannot be scooped yet
         if (hit.foodType === 'egg' && !hit.yolkPoked) {
-          return;
+          if (food.pokeYolk(hit.plateIdx)) {
+            audio.pokeYolk();
+            hit.yolkPoked = true;
+          }
         }
         scoopTarget = hit;
-        if (e.speedPxMs >= 0.05 && e.speedPxMs <= 3.0) {
+        if (e.speedPxMs >= 0.03 && e.speedPxMs <= 4.0) {
           scoopDistPx += e.stepPx;
-          if (Math.floor(scoopDistPx / (40 * scale)) > Math.floor((scoopDistPx - e.stepPx) / (40 * scale))) {
+          if (Math.floor(scoopDistPx / (24 * scale)) > Math.floor((scoopDistPx - e.stepPx) / (24 * scale))) {
             fx.burst(hit.foodType, spoonTarget, 2);
             if (hit.foodType === 'meat') audio.scrapeMeat(e.speedPxMs);
             else audio.scrapeRice(e.speedPxMs);
           }
         }
-        const needPx = hit.foodType === 'cucumber' ? 18 * scale : 40 * scale;
+        const needPx = hit.foodType === 'cucumber' ? 14 * scale : 24 * scale;
         if (hit.foodType !== 'curry' && scoopDistPx >= needPx) {
           if (food.consumeScoop(hit)) {
             heldFood = { foodType: hit.foodType, plateKey: hit.plateKey };
@@ -256,21 +481,15 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       return;
     }
 
-    // Carrying food!
-    const h = computeCarryHeight(e.ground);
-    spoonTarget.set(e.ground.x, h, e.ground.z);
-
-    // Fast flick drops 2 particles only (never loses food)
-    if (e.speedPxMs > 3.5) {
+    if (e.speedPxMs > 3.8) {
       fx.burst(heldFood.foodType, spoonPos, 2);
     }
 
-    // Mouth proximity checks (in screen px scaled by W/390)
     const sp = projectToScreen(spoonTarget, projVec);
     const ms = getMouthScreenPos();
     const dMouthPx = Math.hypot(sp.x - ms.x, sp.y - ms.y);
-    const R1 = 110 * scale;
-    const R3 = 72 * scale;
+    const R1 = 120 * scale;
+    const R3 = 78 * scale;
 
     if (state === 'CHEWING') {
       if (dMouthPx < R1 && shakeCooldown <= 0) {
@@ -283,7 +502,7 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
     if (state === 'CARRYING' && dMouthPx < R1) {
       setState('ANTICIPATION');
       audio.mouthAh();
-    } else if (state === 'ANTICIPATION' && dMouthPx > R1 + 20 * scale) {
+    } else if (state === 'ANTICIPATION' && dMouthPx > R1 + 24 * scale) {
       setState('CARRYING');
       frog.setMouthOpen(0);
       mouthHoldMs = 0;
@@ -293,8 +512,9 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       const openness = Math.max(0, Math.min(1, 1 - dMouthPx / R1));
       frog.setMouthOpen(openness * openness * (3 - 2 * openness));
       if (dMouthPx < R3) {
-        // Magnetic pull 0.25 toward mouth
-        spoonTarget.lerp(anchors.mouth, 0.25);
+        const mouthFront = anchors.mouth.clone();
+        mouthFront.z += 0.036;
+        spoonTarget.lerp(mouthFront, 0.28);
       }
     }
   });
@@ -302,11 +522,17 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
   bus.on('input:up', (e) => {
     if (state === 'REFILL') return;
     pointerDown = false;
+    spoonEngaged = false;
     scoopDistPx = 0;
     scoopDwell = 0;
 
+    if (dismissingCloseup) {
+      dismissingCloseup = false;
+      return;
+    }
+
     if (e.isTap) {
-      handleTap(e.rawGround, e.x, e.y);
+      handleTap(e);
       return;
     }
 
@@ -315,7 +541,7 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       const sp = projectToScreen(spoonPos, projVec);
       const ms = getMouthScreenPos();
       const dMouthPx = Math.hypot(sp.x - ms.x, sp.y - ms.y);
-      if (dMouthPx < 72 * scale) {
+      if (dMouthPx < 105 * scale) {
         completeBite();
         return;
       }
@@ -349,19 +575,24 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
     }
     if (shakeCooldown > 0) shakeCooldown -= dt;
 
-    // Camera 1.5% push-in pulse on bite (400ms round-trip)
+    if (closeupTimer > 0) {
+      closeupTimer -= dt;
+      if (closeupTimer <= 0) {
+        endCloseup();
+      }
+    }
+
     if (zoomTimer > 0) {
       zoomTimer = Math.max(0, zoomTimer - dt);
-      const p = 1 - zoomTimer / 0.40;
+      const p = 1 - zoomTimer / 0.36;
       rendererRig.setZoomPulse(Math.sin(p * Math.PI));
     } else {
       rendererRig.setZoomPulse(0);
     }
 
-    // Dwell scoop for curry balls (120ms) and cucumber (100ms)
-    if (pointerDown && !heldFood && scoopTarget && (scoopTarget.foodType === 'curry' || scoopTarget.foodType === 'cucumber')) {
+    if (pointerDown && spoonEngaged && !heldFood && scoopTarget && (scoopTarget.foodType === 'curry' || scoopTarget.foodType === 'cucumber')) {
       scoopDwell += dt;
-      const needDwell = scoopTarget.foodType === 'curry' ? 0.12 : 0.10;
+      const needDwell = scoopTarget.foodType === 'curry' ? 0.11 : 0.09;
       if (scoopDwell >= needDwell) {
         if (food.consumeScoop(scoopTarget)) {
           heldFood = { foodType: scoopTarget.foodType, plateKey: scoopTarget.plateKey };
@@ -375,15 +606,14 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       }
     }
 
-    // Anticipation R2 hold check (44px for 60ms)
     if (state === 'ANTICIPATION' && heldFood) {
       const { scale } = rendererRig.getSize();
       const sp = projectToScreen(spoonPos, projVec);
       const ms = getMouthScreenPos();
       const dMouthPx = Math.hypot(sp.x - ms.x, sp.y - ms.y);
-      if (dMouthPx < 44 * scale) {
+      if (dMouthPx < 50 * scale) {
         mouthHoldMs += dt * 1000;
-        if (mouthHoldMs >= 60) {
+        if (mouthHoldMs >= 55) {
           completeBite();
         }
       } else {
@@ -391,66 +621,66 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       }
     }
 
-    // Chewing timer
     if (state === 'CHEWING') {
       chewLeft -= dt;
       if (chewLeft <= 0) {
         lastChewEndTs = performance.now();
-        const emptyKey = food.checkEmptyPlate();
-        if (emptyKey) {
-          startRefill(emptyKey);
-        } else {
-          setState(pointerDown && heldFood ? 'CARRYING' : 'IDLE');
+        const clearedKey = food.checkNewlyCleared();
+        if (clearedKey) {
+          handlePlateCleared(clearedKey);
         }
+        setState(pointerDown && heldFood ? 'CARRYING' : 'IDLE');
       }
     }
 
-    // Refill animation (1.2s total: 0..0.42 slide out, 0.42 reset, 0.42..0.84 slide in, 0.84..1.2 settle)
     if (state === 'REFILL') {
-      refillTimer -= dt;
-      const elapsed = 1.2 - Math.max(0, refillTimer);
-      if (elapsed < 0.42) {
-        const t = smoothstep(0, 0.42, elapsed);
-        refillVec.set(0, 0, t * 0.55);
-        rig.setPlateOffset(refillKey, refillVec);
-      } else if (elapsed < 0.84) {
-        if (refillKey) {
-          food.refillPlate(refillKey);
+      serveTimer -= dt;
+      const elapsed = 0.95 - Math.max(0, serveTimer);
+      if (elapsed < 0.35) {
+        const t = smoothstep(0, 0.35, elapsed);
+        refillVec.set(0, 0, t * 0.48);
+        rig.setPlateOffset('porcelain', refillVec);
+        rig.setPlateOffset('steel', refillVec);
+        rig.setPlateOffset('curry', refillVec);
+      } else if (elapsed < 0.80) {
+        if (!serveRefilled) {
+          serveRefilled = true;
+          food.refillAll();
         }
-        const t = 1 - smoothstep(0.42, 0.84, elapsed);
-        refillVec.set(t * 0.42, 0, -t * 0.35);
-        rig.setPlateOffset(refillKey, refillVec);
+        const t = 1 - smoothstep(0.35, 0.80, elapsed);
+        refillVec.set(t * 0.32, 0, -t * 0.28);
+        rig.setPlateOffset('porcelain', refillVec);
+        rig.setPlateOffset('steel', refillVec);
+        rig.setPlateOffset('curry', refillVec);
       } else {
         refillVec.set(0, 0, 0);
-        rig.setPlateOffset(refillKey, refillVec);
+        rig.setPlateOffset('porcelain', refillVec);
+        rig.setPlateOffset('steel', refillVec);
+        rig.setPlateOffset('curry', refillVec);
       }
-      if (refillTimer <= 0) {
+      if (serveTimer <= 0) {
         refillVec.set(0, 0, 0);
-        rig.setPlateOffset(refillKey, refillVec);
-        refillKey = null;
+        rig.setPlateOffset('porcelain', refillVec);
+        rig.setPlateOffset('steel', refillVec);
+        rig.setPlateOffset('curry', refillVec);
         bus.emit('refill:end');
         setState('IDLE');
       }
     }
 
-    // Spoon position interpolation
-    if (tapPokeTimer > 0) {
-      tapPokeTimer = Math.max(0, tapPokeTimer - dt);
-      const dip = Math.sin((tapPokeTimer / 0.16) * Math.PI) * 0.025;
-      spoonPos.lerp(tapPokePos, 1 - Math.exp(-dt * 24));
-      spoonPos.y = Math.max(0.01, tapPokePos.y - dip);
-    } else if (pointerDown && state !== 'REFILL') {
-      const k = 1 - Math.exp(-dt * (spoonFlyTimer > 0 ? 22 : 14));
+    if (pointerDown && spoonEngaged && state !== 'REFILL') {
+      const rate = spoonFlyTimer > 0 ? 34 : 28;
       if (spoonFlyTimer > 0) spoonFlyTimer = Math.max(0, spoonFlyTimer - dt);
-      spoonPos.lerp(spoonTarget, k);
+      spoonPos.lerp(spoonTarget, 1 - Math.exp(-dt * rate));
     } else {
-      // Smooth 280ms return to rest position (keeping food in spoon!)
-      spoonPos.lerp(anchors.spoonRest, 1 - Math.exp(-dt * 11));
+      spoonPos.lerp(anchors.spoonRest, 1 - Math.exp(-dt * 12));
     }
 
-    // Spring sway (k=40, damping 0.6, max +/-6 deg)
-    const maxSway = 6 * Math.PI / 180;
-    const acc = -40 * swayAngle - 7.6 * swayVel;
+    const targetPitch = (pointerDown && spoonEngaged) ? (heldFood ? 0.24 : 0.14) : 0.0;
+    liftPitch += (targetPitch - liftPitch) * (1 - Math.exp(-dt * 14));
+
+    const maxSway = 5 * Math.PI / 180;
+    const acc = -45 * swayAngle - 8.2 * swayVel;
     swayVel += acc * dt;
     swayAngle = Math.max(-maxSway, Math.min(maxSway, swayAngle + swayVel * dt));
 
@@ -459,15 +689,16 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
       jitterTimer = Math.max(0, jitterTimer - dt);
       meshes.spoon.position.x += (Math.random() - 0.5) * 0.004;
     }
-    meshes.spoon.rotation.set(0, anchors.spoonRestYaw || -0.6435, swayAngle);
+    meshes.spoon.rotation.set(0, anchors.spoonRestYaw || -0.6435, swayAngle + liftPitch);
 
-    // Frog head gaze
     frog.setLookTarget(spoonPos, state === 'ANTICIPATION');
   }
 
   return {
     update,
     getState() { return state; },
+    isCloseupActive() { return closeupActive; },
+    dismissCloseup: endCloseup,
     getMouthScreenPos,
     testTrigger(action, arg) {
       if (action === 'pokeYolk') {
@@ -483,19 +714,24 @@ export function createFsm({ rig, rendererRig, food, frog, fx, audio, storage, bu
         return true;
       }
       if (action === 'refill') {
-        const pk = arg || 'porcelain';
-        food.forceEmpty(pk);
-        startRefill(pk);
+        startServeNewTable();
         return true;
       }
       if (action === 'tapProp') {
-        food.triggerPropBounce(arg || 0);
-        audio.propTap();
+        if ((arg || 0) === 0) bus.emit('checkout:spitOne');
+        else {
+          food.triggerPropBounce(arg || 0);
+          audio.propTap();
+        }
         return true;
       }
       if (action === 'pokeFrog') {
-        frog.triggerPoke();
-        audio.squeak();
+        if (closeupActive) {
+          endCloseup();
+        } else {
+          frog.triggerPoke();
+          triggerCloseup('poke', 'shy');
+        }
         return true;
       }
       return false;

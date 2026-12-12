@@ -4,11 +4,14 @@ const FOOD_PRIORITY = ['meat', 'egg', 'curry', 'cucumber', 'rice'];
 export function createDefaultState() {
   const now = Date.now();
   return {
-    v: 1,
+    v: 4,
     bites: 0,
     byFood: { rice: 0, meat: 0, egg: 0, cucumber: 0, curry: 0 },
     clears: 0,
     bestCombo: 0,
+    naiwaCoins: 0,
+    totalSpent: 0,
+    billsPaid: 0,
     sessions: 1,
     firstTs: now,
     lastTs: now,
@@ -32,6 +35,14 @@ function mergeState(raw) {
   }
   if (typeof raw.clears === 'number' && raw.clears >= 0) base.clears = Math.floor(raw.clears);
   if (typeof raw.bestCombo === 'number' && raw.bestCombo >= 0) base.bestCombo = Math.floor(raw.bestCombo);
+  if (raw.v >= 4 && typeof raw.naiwaCoins === 'number' && raw.naiwaCoins >= 0) {
+    base.naiwaCoins = Math.floor(raw.naiwaCoins);
+  } else {
+    // New v4 economy starts at 0 coins; players earn bills by tapping the lying Naiwa
+    base.naiwaCoins = 0;
+  }
+  if (typeof raw.totalSpent === 'number' && raw.totalSpent >= 0) base.totalSpent = Math.floor(raw.totalSpent);
+  if (typeof raw.billsPaid === 'number' && raw.billsPaid >= 0) base.billsPaid = Math.floor(raw.billsPaid);
   if (typeof raw.sessions === 'number' && raw.sessions >= 0) base.sessions = Math.floor(raw.sessions) + 1;
   if (typeof raw.firstTs === 'number' && raw.firstTs > 0) base.firstTs = raw.firstTs;
   base.lastTs = Date.now();
@@ -62,9 +73,7 @@ function readLocalFallback() {
       const str = window.localStorage.getItem(STORAGE_KEY);
       if (str) return parseMaybeJson(str);
     }
-  } catch (_) {
-    // Storage disabled or restricted
-  }
+  } catch (_) {}
   return null;
 }
 
@@ -73,9 +82,7 @@ function writeLocalFallback(jsonStr) {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.setItem(STORAGE_KEY, jsonStr);
     }
-  } catch (_) {
-    // Ignore storage errors
-  }
+  } catch (_) {}
 }
 
 export function createStorage() {
@@ -117,9 +124,7 @@ export function createStorage() {
           }
           return;
         }
-      } catch (_) {
-        // Fallback below
-      }
+      } catch (_) {}
       done(null);
     });
   }
@@ -148,9 +153,7 @@ export function createStorage() {
         });
         if (res && typeof res.catch === 'function') res.catch(() => {});
       }
-    } catch (_) {
-      // Ignore write failures
-    }
+    } catch (_) {}
   }
 
   function scheduleSave() {
