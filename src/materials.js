@@ -24,7 +24,7 @@ export function createSteelMaterial(opts) {
       uLowQuality: { value: (opts && opts.lowQuality) ? 1.0 : 0.0 },
       uCenter: { value: center.clone() },
       uOffset: { value: new Vector3(0, 0, 0) },
-      uBaseColor: { value: new Color(isRadial ? 0xbfc4c8 : 0xb9bec2) }
+      uBaseColor: { value: new Color(isRadial ? 0xa9aeb2 : 0x9fa4a8) }
     },
     vertexShader: `
       precision mediump float;
