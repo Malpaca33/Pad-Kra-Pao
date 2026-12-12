@@ -698,6 +698,13 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     meshes.spoon.rotation.set(0, anchors.spoonRestYaw || -0.6435, swayAngle + liftPitch);
 
     frog.setLookTarget(spoonPos, state === 'ANTICIPATION');
+
+    if (pointerDown && spoonEngaged && state !== 'REFILL') {
+      const followZoom = state === 'ANTICIPATION' ? 0.125 : (heldFood ? 0.095 : 0.075);
+      rendererRig.setSpoonFocus(spoonPos, followZoom);
+    } else {
+      rendererRig.setSpoonFocus(null, 0);
+    }
   }
 
   return {
