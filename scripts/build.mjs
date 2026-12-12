@@ -37,6 +37,10 @@ function copyPublicAssets() {
     return [];
   }
   const copied = [];
+  const keep = new Set(fs.readdirSync(PUBLIC_ASSETS));
+  for (const old of fs.readdirSync(DIST_ASSETS)) {
+    if (old !== 'app.js' && !keep.has(old)) safeTrash(path.join(DIST_ASSETS, old));
+  }
   for (const name of fs.readdirSync(PUBLIC_ASSETS)) {
     if (name === '.DS_Store' || name.endsWith('.map')) continue;
     const src = path.join(PUBLIC_ASSETS, name);

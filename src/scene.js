@@ -60,6 +60,9 @@ export function createSceneRig(decoded, quality) {
   const frogYaw = (ma.frog && typeof ma.frog.yaw === 'number') ? ma.frog.yaw : -0.4668;
   const mouthWorld = v3(ma.mouthWorld, [0.0311, 0.2763, -0.0691]);
 
+  const plateRadius = (ma.platePorcelain && ma.platePorcelain.radius) || 0.13;
+  const steelAxes = (ma.plateSteel && ma.plateSteel.semiAxes) || [0.15, 0.105];
+  const boxSize = (ma.curryBox && ma.curryBox.size) || [0.2, 0.05, 0.14];
   const platePorcPos = v3(ma.platePorcelain && ma.platePorcelain.pos, [-0.1106, 0, 0.0759]);
   const platePorcYaw = (ma.platePorcelain && ma.platePorcelain.yaw) || 0;
   const plateSteelPos = v3(ma.plateSteel && ma.plateSteel.pos, [0.12, 0, 0.1199]);
@@ -114,6 +117,10 @@ export function createSceneRig(decoded, quality) {
     spoonRest: bowlRestWorld,
     spoonRestYaw,
     curryBalls: curryBallsPos,
+    dishZones: ma.dishZones || null,
+    plateRadius,
+    steelAxes,
+    boxSize,
     propPivots: [propStand, propBill, propCarnation, propChili, propLime],
     propStand,
     propBill
@@ -121,7 +128,6 @@ export function createSceneRig(decoded, quality) {
 
   // Load packed WebP textures using plain Image() (0 fetch / XHR)
   const texFood = loadTexture('./assets/atlas_food.webp', true);
-  const texPlate = loadTexture('./assets/atlas_plate.webp', true);
   const texProps = loadTexture('./assets/atlas_props.webp', true);
   const texBg = loadTexture('./assets/bg.webp', true);
 
@@ -134,7 +140,7 @@ export function createSceneRig(decoded, quality) {
   scene.add(meshTable);
 
   // 2. Porcelain Plate (LOCAL space -> place at anchor, 1 DC)
-  const matPorcelain = createCeramicMaterial({ map: texPlate, color: 0xffffff, shininess: 80 });
+  const matPorcelain = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 60 });
   const meshPorcelain = new Mesh(m.plate_porcelain || new BufferGeometry(), matPorcelain);
   meshPorcelain.position.copy(platePorcPos);
   meshPorcelain.rotation.y = platePorcYaw;
@@ -142,7 +148,8 @@ export function createSceneRig(decoded, quality) {
   scene.add(meshPorcelain);
 
   // 3. Steel Oval Plate (LOCAL space -> place at anchor, 1 DC)
-  const matSteelPlate = createSteelMaterial({ radial: true, center: new Vector3(0, 0, 0), lowQuality: lowQ });
+  const matSteelPlate = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 70 });
+  matSteelPlate.uniforms.uLowQuality = { value: 0 };
   const meshSteelPlate = new Mesh(m.plate_steel || new BufferGeometry(), matSteelPlate);
   meshSteelPlate.position.copy(plateSteelPos);
   meshSteelPlate.rotation.y = plateSteelYaw;
@@ -202,14 +209,14 @@ export function createSceneRig(decoded, quality) {
   const spoonGroup = new Group();
   spoonGroup.position.copy(bowlRestWorld);
   spoonGroup.rotation.y = spoonRestYaw;
-  const matSpoon = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 90 });
+  const matSpoon = createCeramicMaterial({ map: texProps, color: 0xffffff, shininess: 90 });
   const meshSpoon = new Mesh(m.spoon || new BufferGeometry(), matSpoon);
   meshSpoon.position.set(-bowlLocal.x, -bowlLocal.y, -bowlLocal.z);
   meshSpoon.frustumCulled = false;
   spoonGroup.add(meshSpoon);
 
   // 11. Spoon Food (already positioned in spoon local space at bowl center, 1 DC)
-  const matSpoonFood = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 24 });
+  const matSpoonFood = createCeramicMaterial({ map: texProps, color: 0xffffff, shininess: 24 });
   const meshSpoonFood = new Mesh(m.spoon_food || new BufferGeometry(), matSpoonFood);
   meshSpoonFood.visible = false;
   meshSpoonFood.frustumCulled = false;

@@ -211,7 +211,7 @@ export function createCeramicMaterial(opts) {
         float spec = pow(max(dot(N, H), 0.0), uShininess) * 0.42;
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2) * 0.22;
 
-        vec3 col = albedo * (ambient + NdotL * 0.62) + vec3(1.0, 0.98, 0.94) * (spec + fresnel);
+        vec3 col = albedo * (ambient * 0.8 + 0.22 + NdotL * 0.30) + vec3(1.0, 0.98, 0.94) * (spec + fresnel);
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -371,7 +371,7 @@ export function createFoodMaterial(opts) {
           yolkWetSpec = pow(max(dot(N, H), 0.0), 56.0) * mask * 0.55;
         }
 
-        vec3 col = albedo * (ambient + NdotL * 0.62) + vec3(1.0, 0.95, 0.82) * (oilSheen + yolkWetSpec);
+        vec3 col = albedo * (ambient * 0.8 + 0.22 + NdotL * 0.30) + vec3(1.0, 0.95, 0.82) * (oilSheen + yolkWetSpec);
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -471,7 +471,7 @@ export function createYolkGlossMaterial(opts) {
         vec3 ambient = mix(uCoolSide, uWarmTop, hemi) * 0.66;
         float spec = pow(max(dot(N, H), 0.0), 72.0) * 0.72;
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.25;
-        vec3 col = albedo * (ambient + NdotL * 0.62) + vec3(1.0, 0.97, 0.86) * (spec + fresnel);
+        vec3 col = albedo * (ambient * 0.8 + 0.22 + NdotL * 0.30) + vec3(1.0, 0.97, 0.86) * (spec + fresnel);
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -538,7 +538,7 @@ export function createCurryBallsMaterial(opts) {
         float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
         vec3 ambient = mix(uCoolSide, uWarmTop, hemi) * 0.66;
         float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.45;
-        vec3 col = albedo * (ambient + NdotL * 0.62) + vec3(1.0, 0.94, 0.78) * spec;
+        vec3 col = albedo * (ambient * 0.8 + 0.22 + NdotL * 0.30) + vec3(1.0, 0.94, 0.78) * spec;
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -655,7 +655,7 @@ export function createFrogBodyMaterial(opts) {
         float spec = pow(max(dot(N, H), 0.0), 36.0) * 0.22;
         float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * 0.18;
 
-        vec3 col = albedo * (ambient + NdotL * 0.62) + vec3(1.0, 0.97, 0.88) * (spec + rim);
+        vec3 col = albedo * (ambient * 0.8 + 0.22 + NdotL * 0.30) + vec3(1.0, 0.97, 0.88) * (spec + rim);
         gl_FragColor = vec4(col, 1.0);
       }
     `
@@ -817,7 +817,7 @@ export function createTablePropsMaterial(opts) {
         float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
         vec3 ambient = mix(uCoolSide, uWarmTop, hemi) * 0.66;
         float spec = pow(max(dot(N, H), 0.0), 48.0) * 0.28;
-        vec3 col = albedo * (ambient + NdotL * 0.62) + vec3(1.0, 0.98, 0.92) * spec;
+        vec3 col = albedo * (ambient * 0.8 + 0.22 + NdotL * 0.30) + vec3(1.0, 0.98, 0.92) * spec;
         gl_FragColor = vec4(col, 1.0);
       }
     `

@@ -69,27 +69,27 @@ export function createFoodSystem(rig, bus) {
   }
 
   function hitTestZone(g) {
-    // Check porcelain plate (circle radius 0.13)
+    const rP = anchors.plateRadius || 0.13;
     const dx0 = g.x - anchors.platePorcelain.x;
     const dz0 = g.z - anchors.platePorcelain.z;
-    if (dx0 * dx0 + dz0 * dz0 <= 0.13 * 0.13) {
+    if (dx0 * dx0 + dz0 * dz0 <= rP * rP) {
       return classifyPlateFood(0, dx0, dz0, g);
     }
 
-    // Check steel oval plate (0.15 x 0.105)
-    const dx1 = (g.x - anchors.plateSteel.x) / 0.15;
-    const dz1 = (g.z - anchors.plateSteel.z) / 0.105;
+    const ax = (anchors.steelAxes && anchors.steelAxes[0]) || 0.15;
+    const az = (anchors.steelAxes && anchors.steelAxes[1]) || 0.105;
+    const dx1 = (g.x - anchors.plateSteel.x) / ax;
+    const dz1 = (g.z - anchors.plateSteel.z) / az;
     if (dx1 * dx1 + dz1 * dz1 <= 1.0) {
       return classifyPlateFood(1, g.x - anchors.plateSteel.x, g.z - anchors.plateSteel.z, g);
     }
 
-    // Check curry box (0.20 x 0.14)
-    const dxb = Math.abs(g.x - anchors.curryBox.x);
-    const dzb = Math.abs(g.z - anchors.curryBox.z);
-    if (dxb <= 0.10 && dzb <= 0.07) {
+    const bw = ((anchors.boxSize && anchors.boxSize[0]) || 0.2) * 0.5;
+    const bd = ((anchors.boxSize && anchors.boxSize[2]) || 0.14) * 0.5;
+    if (Math.abs(g.x - anchors.curryBox.x) <= bw && Math.abs(g.z - anchors.curryBox.z) <= bd) {
       const ballIdx = findNearestBall(g);
       if (ballIdx >= 0) {
-        return { zone: 'curry', plateKey: 'curry', foodType: 'curry', ballIdx, height: 0.032 };
+        return { zone: 'curry', plateKey: 'curry', foodType: 'curry', ballIdx, height: 0.04 };
       }
     }
 
@@ -99,48 +99,43 @@ export function createFoodSystem(rig, bus) {
   function classifyPlateFood(plateIdx, lx, lz, g) {
     const p = plates[plateIdx];
     const plateKey = plateIdx === 0 ? 'porcelain' : 'steel';
+    const z = anchors.dishZones && anchors.dishZones[plateIdx];
     const yolkCenter = plateIdx === 0 ? anchors.yolk0 : anchors.yolk1;
+    const base = z ? z.floorY : 0.02;
+    const mk = (foodType, extra) => {
+      const o = { zone: plateKey, plateKey, plateIdx, foodType, height: base + 0.022 };
+      if (extra) for (const k in extra) o[k] = extra[k];
+      return o;
+    };
 
-    // Yolk check (radius 0.042)
     const ydx = g.x - yolkCenter.x;
     const ydz = g.z - yolkCenter.z;
-    if (p.egg > 0 && ydx * ydx + ydz * ydz <= 0.044 * 0.044) {
-      return {
-        zone: plateKey,
-        plateKey,
-        plateIdx,
-        foodType: 'egg',
-        yolkPoked: p.yolkPoked,
-        height: 0.026
-      };
+    if (p.egg > 0 && ydx * ydx + ydz * ydz <= 0.036 * 0.036) {
+      return mk('egg', { yolkPoked: p.yolkPoked, height: base + 0.044 });
     }
 
-    // Cucumber slices sit along front-left edge of plate
-    if (lx < -0.025 && lz > 0.025) {
+    if (z) {
       for (let c = 0; c < 3; c++) {
         if (p.cucumber[c] > 0.5) {
-          return { zone: plateKey, plateKey, plateIdx, foodType: 'cucumber', cucIdx: c, height: 0.022 };
+          const cc = z.cucumbers[c];
+          if (Math.hypot(lx - cc[0], lz - cc[1]) < 0.034) return mk('cucumber', { cucIdx: c });
         }
+      }
+      if (p.egg > 0 && Math.hypot(lx - z.egg.c[0], lz - z.egg.c[1]) < z.egg.r) {
+        return mk('egg', { yolkPoked: p.yolkPoked, height: base + 0.034 });
+      }
+      const mRice = p.rice > 0 ? 1 - Math.hypot(lx - z.rice.c[0], lz - z.rice.c[1]) / z.rice.r : -1;
+      const mMeat = p.meat > 0 ? 1 - Math.hypot(lx - z.meat.c[0], lz - z.meat.c[1]) / z.meat.r : -1;
+      if (mRice > 0 || mMeat > 0) {
+        return mk(mRice >= mMeat ? 'rice' : 'meat');
       }
     }
 
-    // Meat sits on right/back half, rice on left/center
-    if (lx >= 0.0 && p.meat > 0) {
-      return { zone: plateKey, plateKey, plateIdx, foodType: 'meat', height: 0.026 };
-    }
-    if (p.rice > 0) {
-      return { zone: plateKey, plateKey, plateIdx, foodType: 'rice', height: 0.026 };
-    }
-    if (p.meat > 0) {
-      return { zone: plateKey, plateKey, plateIdx, foodType: 'meat', height: 0.026 };
-    }
-    if (p.egg > 0 && p.yolkPoked) {
-      return { zone: plateKey, plateKey, plateIdx, foodType: 'egg', yolkPoked: true, height: 0.024 };
-    }
+    if (p.rice > 0) return mk('rice');
+    if (p.meat > 0) return mk('meat');
+    if (p.egg > 0 && p.yolkPoked) return mk('egg', { yolkPoked: true });
     for (let c = 0; c < 3; c++) {
-      if (p.cucumber[c] > 0.5) {
-        return { zone: plateKey, plateKey, plateIdx, foodType: 'cucumber', cucIdx: c, height: 0.022 };
-      }
+      if (p.cucumber[c] > 0.5) return mk('cucumber', { cucIdx: c });
     }
     return null;
   }
