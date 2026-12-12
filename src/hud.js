@@ -2,9 +2,18 @@ export function createHud({ storage, audio, bus }) {
   const elHud = document.getElementById('hud');
   const elBites = document.getElementById('stat-bites');
   const elCoins = document.getElementById('stat-coins');
-  const elBarPorcelain = document.getElementById('bar-porcelain');
-  const elBarSteel = document.getElementById('bar-steel');
-  const elBarCurry = document.getElementById('bar-curry');
+
+  // 3 Plate-shaped Dish Progress Badges beside #hud-top
+  const elDishPorc = document.getElementById('dish-porcelain');
+  const elDishSteel = document.getElementById('dish-steel');
+  const elDishCurry = document.getElementById('dish-curry');
+  const elArcPorc = document.getElementById('arc-porcelain');
+  const elArcSteel = document.getElementById('arc-steel');
+  const elArcCurry = document.getElementById('arc-curry');
+  const elFillPorc = document.getElementById('fill-porcelain');
+  const elFillSteel = document.getElementById('fill-steel');
+  const elFillCurry = document.getElementById('fill-curry');
+
   const elBtnMute = document.getElementById('btn-mute');
   const elIconSoundOn = document.getElementById('icon-sound-on');
   const elIconSoundOff = document.getElementById('icon-sound-off');
@@ -24,6 +33,26 @@ export function createHud({ storage, audio, bus }) {
   let coinBumpTimer = 0;
   let isCarrying = false;
   let isCloseup = false;
+
+  // Exact perimeter lengths for SVG stroke-dashoffset progress arcs
+  const CIRC_ROUND = 94.25; // 2 * pi * 15
+  const CIRC_OVAL = 97.6;   // ellipse rx=18, ry=13
+
+  function setDishProgress(wrapEl, arcEl, fillEl, ratio, perim) {
+    const r = Math.max(0, Math.min(1, ratio));
+    if (arcEl) {
+      arcEl.style.strokeDasharray = perim.toFixed(2);
+      arcEl.style.strokeDashoffset = ((1 - r) * perim).toFixed(2);
+    }
+    if (fillEl) {
+      const s = r <= 0.01 ? 0 : (0.28 + 0.72 * Math.sqrt(r));
+      fillEl.style.transform = 'scale(' + s.toFixed(3) + ')';
+      fillEl.style.opacity = r <= 0.01 ? '0' : '1';
+    }
+    if (wrapEl) {
+      wrapEl.classList.toggle('is-empty', r <= 0.01);
+    }
+  }
 
   function syncHudDim() {
     if (!elHud) return;
@@ -95,20 +124,38 @@ export function createHud({ storage, audio, bus }) {
     }
     updateStats(false);
     updateMuteVisual();
+    setDishProgress(elDishPorc, elArcPorc, elFillPorc, 1, CIRC_ROUND);
+    setDishProgress(elDishSteel, elArcSteel, elFillSteel, 1, CIRC_OVAL);
+    setDishProgress(elDishCurry, elArcCurry, elFillCurry, 1, CIRC_ROUND);
     if (elOnboard && !storage.get().onboarded) {
       elOnboard.classList.add('is-show');
     }
   }
 
   bus.on('food:ratios', (r) => {
-    if (elBarPorcelain) elBarPorcelain.style.setProperty('--v', Math.max(0, Math.min(1, r.porcelain)).toFixed(3));
-    if (elBarSteel) elBarSteel.style.setProperty('--v', Math.max(0, Math.min(1, r.steel)).toFixed(3));
-    if (elBarCurry) elBarCurry.style.setProperty('--v', Math.max(0, Math.min(1, r.curry)).toFixed(3));
+    setDishProgress(elDishPorc, elArcPorc, elFillPorc, r.porcelain, CIRC_ROUND);
+    setDishProgress(elDishSteel, elArcSteel, elFillSteel, r.steel, CIRC_OVAL);
+    setDishProgress(elDishCurry, elArcCurry, elFillCurry, r.curry, CIRC_ROUND);
   });
 
-  bus.on('checkout:status', ({ canPay, allCleared }) => {
+  bus.on('checkout:status', ({ canPay, mealPaid, dealingPay, allCleared }) => {
     if (!elBtnCheckout) return;
-    elBtnCheckout.classList.toggle('is-ready', Boolean(canPay || allCleared));
+    elBtnCheckout.disabled = Boolean(dealingPay);
+    if (mealPaid) {
+      elBtnCheckout.textContent = '再来一桌';
+      elBtnCheckout.classList.toggle('is-ready', Boolean(allCleared));
+    } else {
+      elBtnCheckout.textContent = '结账';
+      elBtnCheckout.classList.toggle('is-ready', Boolean(canPay || allCleared));
+    }
+  });
+
+  bus.on('checkout:paid', () => {
+    if (elBtnCard && !elBtnCard.disabled) {
+      elBtnCard.classList.remove('is-pulse');
+      void elBtnCard.offsetWidth;
+      elBtnCard.classList.add('is-pulse');
+    }
   });
 
   bus.on('fsm:state', ({ state }) => {

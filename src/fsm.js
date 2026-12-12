@@ -31,12 +31,13 @@ function rayAtPlaneY(ro, rd, planeY, out) {
 }
 
 const CLOSEUP_LINES = {
-  rice: ['米饭裹着肉汁真香', '热乎乎的真舒服', '慢点喂，吃得完'],
-  meat: ['稍微有点辣，特下饭', '这口肉末够香', '辣得刚好，再来一口'],
-  egg: ['流心蛋拌饭最稳了', '蛋黄裹在饭上好香', '这口流心太满足了'],
-  curry: ['鱼蛋好弹牙', '咖喱味够足', '一口一颗刚好'],
-  cucumber: ['青瓜脆脆的正好解辣', '嚼着好清爽'],
-  poke: ['戳我干嘛，还没吃饱呢', '肚子还有空位，继续喂', '今天这桌吃得真开心']
+  rice: ['米饭裹着肉汁真香', '热乎乎的真舒服', '慢点喂，吃得完', '泰米吸满汤汁太绝了', '再喂一口米饭嘛'],
+  meat: ['稍微有点辣，特下饭', '这口肉末够香', '辣得刚好，再来一口', '九层塔炒肉末太地道了', '越辣越想吃'],
+  egg: ['流心蛋拌饭最稳了', '蛋黄裹在饭上好香', '这口流心太满足了', '焦边煎蛋正合胃口'],
+  curry: ['大鱼蛋好弹牙', '咖喱味够浓郁', '一口一大颗太爽了', '汁水在嘴里爆开了'],
+  cucumber: ['青瓜脆脆的正好解辣', '嚼着好清爽', '咔嚓一口真解腻'],
+  clear: ['这盘吃干净啦，真痛快', '肚皮圆了一圈，好满足'],
+  poke: ['戳我干嘛，还没吃饱呢', '肚子还有空位，继续喂', '今天这桌吃得真开心', '陪我多吃两口嘛']
 };
 
 function pickCloseupLine(key) {
@@ -62,6 +63,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   let lastChewEndTs = 0;
   let shakeCooldown = 0;
   let bitesSinceCloseup = 0;
+  let nextCloseupAt = 2;
   let closeupActive = false;
   let closeupTimer = 0;
   let dismissingCloseup = false;
@@ -317,19 +319,20 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     else if (foodType === 'curry') fx.burst('curry', headPos, 2);
     else if (foodType === 'cucumber') fx.burst('cucumber', headPos, 4);
 
-    if (comboCount >= 3) {
+    if (comboCount >= 2) {
       food.triggerPropBounce(0);
     }
 
     bitesSinceCloseup++;
-    if (bitesSinceCloseup >= 5) {
+    if (bitesSinceCloseup >= nextCloseupAt) {
       bitesSinceCloseup = 0;
+      nextCloseupAt = 2 + Math.floor(Math.random() * 2); // Every 2 or 3 bites!
       const mood = foodType === 'meat' ? 'spicy' : 'happy';
       setTimeout(() => {
         if (!pointerDown && state !== 'REFILL') {
           triggerCloseup(foodType, mood);
         }
-      }, 420);
+      }, 360);
     }
 
     bus.emit('bite:done', {
@@ -346,6 +349,13 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     storage.scheduleSave();
 
     food.triggerPropBounce(0);
+    bitesSinceCloseup = 0;
+    nextCloseupAt = 2;
+    setTimeout(() => {
+      if (!pointerDown && state !== 'REFILL') {
+        triggerCloseup('clear', 'happy');
+      }
+    }, 320);
 
     const anchor = plateKey === 'porcelain' ? anchors.platePorcelain
       : (plateKey === 'steel' ? anchors.plateSteel : anchors.curryBox);

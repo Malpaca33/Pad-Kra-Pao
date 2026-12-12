@@ -1,18 +1,30 @@
 import { Vector3 } from 'three';
 
 const BILL_VALUE = 50000;
+const PAY_BILL_COUNT = 6;
+const PAY_TOTAL = BILL_VALUE * PAY_BILL_COUNT; // 300,000
 const MAX_SPITS_PER_MEAL = 7;
 const SPIT_LINES = ['吐币啦', '噗，吐了', '拿去花'];
 
-// 7 cleanly fanned tabletop landing spots in front of the lying Naiwa & frog
+// 7 fanned tabletop landing spots for bills spat out by lying Naiwa (pool 0..6)
 const BILL_SLOTS = [
-  { x: 0.16, z: -0.05, yaw: -0.25 },
-  { x: 0.04, z: -0.03, yaw: -0.08 },
-  { x: 0.24, z: 0.03, yaw: 0.18 },
-  { x: -0.05, z: -0.06, yaw: 0.14 },
-  { x: 0.12, z: 0.04, yaw: -0.34 },
-  { x: 0.28, z: -0.08, yaw: -0.12 },
-  { x: 0.00, z: 0.05, yaw: 0.24 }
+  { x: 0.18, z: -0.06, yaw: -0.25 },
+  { x: 0.08, z: -0.05, yaw: -0.08 },
+  { x: 0.25, z: 0.02, yaw: 0.18 },
+  { x: -0.07, z: -0.07, yaw: 0.14 },
+  { x: 0.15, z: 0.03, yaw: -0.34 },
+  { x: 0.28, z: -0.09, yaw: -0.12 },
+  { x: -0.03, z: 0.03, yaw: 0.24 }
+];
+
+// 6 front-and-center tabletop slap positions right in front of standing Naiwa (pool 8..13)
+const PAY_SLAP_SLOTS = [
+  { x: -0.046, z: 0.012, yaw: -0.24 },
+  { x: -0.018, z: -0.008, yaw: -0.10 },
+  { x: 0.012, z: 0.008, yaw: 0.04 },
+  { x: 0.040, z: -0.010, yaw: 0.18 },
+  { x: -0.008, z: 0.020, yaw: -0.15 },
+  { x: 0.024, z: 0.002, yaw: 0.26 }
 ];
 
 export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, storage, bus }) {
@@ -31,15 +43,21 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
   const standOrigin = (rig && rig.anchors && rig.anchors.propStand)
     ? rig.anchors.propStand
     : new Vector3(0.268, 0, -0.245);
+  const frogMouth = (rig && rig.anchors && rig.anchors.mouth)
+    ? rig.anchors.mouth
+    : new Vector3(0.039, 0.252, -0.159);
 
   let isOpen = false;
-  let paidThisOpen = false;
+  let mealPaid = false;   // Persists across the entire current table so player never gets double-charged or deadlocked
+  let dealingPay = false; // True during the 6-bill slap animation
   let currentTotal = 0;
   let lastTriggerEl = null;
 
   let spitCount = 0;
   let lastSpitLineIdx = -1;
-  const bills = [];
+  const bills = [];    // Collectible spit bills (pool 0..6)
+  const payBills = []; // 6 checkout slap bills (pool 8..13)
+  let zoomThump = 0;
   const projVec = new Vector3();
 
   function projectToScreen(worldPos) {
@@ -56,9 +74,11 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     if (!food) return;
     const st = storage.get();
     const summary = food.getMealSummary();
-    const canPay = summary.hasAnyEaten && summary.total > 0 && st.naiwaCoins >= summary.total;
+    const canPay = !mealPaid && !dealingPay && summary.hasAnyEaten && summary.total > 0 && st.naiwaCoins >= summary.total;
     bus.emit('checkout:status', {
       canPay,
+      mealPaid,
+      dealingPay,
       allCleared: summary.allCleared,
       hasAnyEaten: summary.hasAnyEaten,
       total: summary.total
@@ -67,7 +87,10 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
 
   function clearTableBills() {
     spitCount = 0;
+    mealPaid = false;
+    dealingPay = false;
     bills.length = 0;
+    payBills.length = 0;
     for (let i = 0; i < billPool.length; i++) {
       billPool[i].visible = false;
       billPool[i].scale.set(1, 1, 1);
@@ -83,6 +106,17 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     return n;
   }
 
+  function findFreeSpitPoolMesh() {
+    const used = new Set();
+    for (let i = 0; i < bills.length; i++) {
+      if (bills[i].state !== 'DONE') used.add(bills[i].poolIdx);
+    }
+    for (let k = 0; k < 7 && k < billPool.length; k++) {
+      if (!used.has(k)) return k;
+    }
+    return -1;
+  }
+
   function pickSpitLine() {
     let idx = Math.floor(Math.random() * SPIT_LINES.length);
     if (idx === lastSpitLineIdx) idx = (idx + 1) % SPIT_LINES.length;
@@ -91,18 +125,25 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
   }
 
   /**
-   * Tap lying Naiwa -> spits out ONE 3D banknote onto the table (max 7 per meal).
-   * Self-evident spatial reaction above lying Naiwa; never mechanical "1/7" counts.
+   * Tap lying Naiwa -> spits 1 banknote onto table.
+   * Normal quota = 7 bills/table. Self-healing deadlock guard: if current table is NOT paid yet
+   * and (wallet + bills on table) < 300,000, lying Naiwa ALWAYS allows spitting until payable!
    */
   function spitOneBill() {
+    if (dealingPay) return;
     const headAnchor = new Vector3(standOrigin.x, standOrigin.y + 0.145, standOrigin.z);
     const sp = projectToScreen(headAnchor);
 
-    if (spitCount >= MAX_SPITS_PER_MEAL || spitCount >= billPool.length) {
+    const onTable = countOnTable();
+    const availablePotential = storage.get().naiwaCoins + onTable * BILL_VALUE;
+    const needsMoreForBill = !mealPaid && availablePotential < PAY_TOTAL;
+
+    const freePoolIdx = findFreeSpitPoolMesh();
+    if ((spitCount >= MAX_SPITS_PER_MEAL && !needsMoreForBill) || freePoolIdx < 0) {
       if (food) food.triggerPropBounce(0);
       audio.squeak();
       bus.emit('hud:sticker', {
-        label: '吐空啦',
+        label: onTable >= 7 ? '先捡桌上币' : '吐空啦',
         gold: false,
         x: sp.x,
         y: sp.y - 12
@@ -110,24 +151,23 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
       return;
     }
 
-    const idx = spitCount;
     spitCount++;
-    const mesh = billPool[idx];
+    const mesh = billPool[freePoolIdx];
     mesh.visible = true;
     mesh.scale.set(1, 1, 1);
 
-    const slot = BILL_SLOTS[idx % BILL_SLOTS.length];
+    const slot = BILL_SLOTS[freePoolIdx % BILL_SLOTS.length];
     const start = new Vector3(
       standOrigin.x - 0.015,
       standOrigin.y + 0.095,
       standOrigin.z + 0.04
     );
     const end = new Vector3(
-      slot.x + (Math.random() - 0.5) * 0.016,
-      0.008 + idx * 0.0024,
-      slot.z + (Math.random() - 0.5) * 0.016
+      slot.x + (Math.random() - 0.5) * 0.014,
+      0.008 + freePoolIdx * 0.0022,
+      slot.z + (Math.random() - 0.5) * 0.014
     );
-    const targetYaw = slot.yaw + (Math.random() - 0.5) * 0.12;
+    const targetYaw = slot.yaw + (Math.random() - 0.5) * 0.10;
 
     mesh.position.copy(start);
     mesh.rotation.set(0.45, targetYaw - 0.9, 0.20);
@@ -137,7 +177,8 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
 
     bills.push({
       mesh,
-      slotIdx: idx,
+      poolIdx: freePoolIdx,
+      slotIdx: freePoolIdx,
       state: 'FLYING',
       start,
       end,
@@ -182,10 +223,8 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     return true;
   }
 
-  /**
-   * Accurate 3D ray intersection against each landed banknote's oriented rectangle.
-   */
   function tryCollectBillByRay(rayOrigin, rayDir, fallbackGround) {
+    if (dealingPay) return false;
     let bestIdx = -1;
     let bestScore = Infinity;
 
@@ -228,6 +267,66 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     return collectBillIndex(bestIdx);
   }
 
+  function startSixBillSlap() {
+    payBills.length = 0;
+    dealingPay = true;
+    emitPayability();
+    bus.emit('closeup:dismiss');
+
+    for (let i = 0; i < PAY_BILL_COUNT; i++) {
+      const poolIdx = 8 + i;
+      if (poolIdx >= billPool.length) break;
+      const mesh = billPool[poolIdx];
+      mesh.visible = false;
+      mesh.scale.set(1.08, 1.08, 1.08);
+
+      const slot = PAY_SLAP_SLOTS[i % PAY_SLAP_SLOTS.length];
+      const start = new Vector3(
+        (i - 2.5) * 0.024,
+        0.29,
+        0.58
+      );
+      const end = new Vector3(
+        slot.x + (Math.random() - 0.5) * 0.008,
+        0.011 + i * 0.0034,
+        slot.z + (Math.random() - 0.5) * 0.008
+      );
+      const targetYaw = slot.yaw + (Math.random() - 0.5) * 0.06;
+
+      payBills.push({
+        mesh,
+        idx: i,
+        delay: i * 0.145,
+        state: 'QUEUED',
+        start,
+        end,
+        startYaw: targetYaw + (i % 2 === 0 ? -0.58 : 0.58),
+        targetYaw,
+        t: 0,
+        dur: 0.21
+      });
+    }
+  }
+
+  function finishSixBillSlap() {
+    dealingPay = false;
+    mealPaid = true;
+    audio.payOk();
+    if (food) food.triggerPropBounce(0);
+    frog.startTalk('happy', 1.45);
+    audio.gibberish(5, 'happy');
+
+    const sp = projectToScreen(frogMouth);
+    bus.emit('hud:sticker', {
+      label: '老板大气',
+      gold: true,
+      x: sp.x,
+      y: sp.y - 44
+    });
+    emitPayability();
+    bus.emit('checkout:paid', { paid: currentTotal, naiwaCoins: storage.get().naiwaCoins });
+  }
+
   function update(dt) {
     for (let i = 0; i < bills.length; i++) {
       const b = bills[i];
@@ -259,6 +358,50 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
         }
       }
     }
+
+    if (dealingPay) {
+      let landedCount = 0;
+      for (let i = 0; i < payBills.length; i++) {
+        const pb = payBills[i];
+        if (pb.state === 'QUEUED') {
+          pb.delay -= dt;
+          if (pb.delay <= 0) {
+            pb.state = 'SLAPPING';
+            pb.mesh.visible = true;
+            pb.mesh.position.copy(pb.start);
+            pb.mesh.rotation.set(-0.64, pb.startYaw, 0.16);
+          }
+        } else if (pb.state === 'SLAPPING') {
+          pb.t = Math.min(1, pb.t + dt / pb.dur);
+          const ease = 1 - Math.pow(1 - pb.t, 2.6);
+          pb.mesh.position.lerpVectors(pb.start, pb.end, ease);
+          pb.mesh.position.y += Math.sin(pb.t * Math.PI) * 0.068;
+          pb.mesh.rotation.x = (1 - ease) * -0.64;
+          pb.mesh.rotation.z = (1 - ease) * 0.16;
+          pb.mesh.rotation.y = pb.startYaw + (pb.targetYaw - pb.startYaw) * ease;
+          if (pb.t >= 1) {
+            pb.state = 'LANDED';
+            pb.mesh.position.copy(pb.end);
+            pb.mesh.rotation.set(0, pb.targetYaw, 0);
+            audio.billSlap(pb.idx);
+            zoomThump = 0.16;
+            if (fx) fx.burst('sparkle', pb.end, 6);
+            frog.triggerPoke();
+            if (pb.idx % 2 === 1 && food) food.triggerPropBounce(0);
+          }
+        }
+        if (pb.state === 'LANDED') landedCount++;
+      }
+      if (landedCount === payBills.length && payBills.length > 0) {
+        finishSixBillSlap();
+      }
+    }
+
+    if (zoomThump > 0 && rendererRig) {
+      zoomThump = Math.max(0, zoomThump - dt);
+      const p = Math.sin((zoomThump / 0.16) * Math.PI);
+      rendererRig.setZoomPulse(p * 0.9);
+    }
   }
 
   function setNote(text) {
@@ -276,10 +419,10 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
       elBalance.textContent = st.naiwaCoins.toLocaleString() + ' 奶币';
     }
     if (elTotal) {
-      elTotal.textContent = currentTotal.toLocaleString() + ' 奶币';
+      elTotal.textContent = PAY_TOTAL.toLocaleString() + ' 奶币';
     }
     if (elStamp) {
-      elStamp.classList.toggle('is-show', paidThisOpen);
+      elStamp.classList.toggle('is-show', mealPaid);
     }
 
     if (elItems) {
@@ -287,7 +430,7 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
       for (let i = 0; i < summary.items.length; i++) {
         const it = summary.items[i];
         const row = document.createElement('div');
-        row.className = 'bill-row' + (it.touched ? '' : ' is-muted');
+        row.className = 'bill-row' + (summary.hasAnyEaten ? '' : ' is-muted');
 
         const left = document.createElement('span');
         left.className = 'bill-name';
@@ -295,7 +438,7 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
 
         const right = document.createElement('span');
         right.className = 'bill-price';
-        right.textContent = it.touched ? it.price.toLocaleString() : '—';
+        right.textContent = it.price.toLocaleString();
 
         row.appendChild(left);
         row.appendChild(right);
@@ -303,7 +446,7 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
       }
     }
 
-    if (paidThisOpen) {
+    if (mealPaid) {
       setNote('');
       if (elBtnPay) elBtnPay.style.display = 'none';
       if (elBtnNewTable) elBtnNewTable.style.display = 'inline-flex';
@@ -344,7 +487,7 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     } else {
       setNote('');
       if (elBtnPay) {
-        elBtnPay.textContent = '结账';
+        elBtnPay.textContent = '拍币结账';
         elBtnPay.dataset.mode = 'pay';
         elBtnPay.classList.add('is-primary');
       }
@@ -352,9 +495,14 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
   }
 
   function open() {
-    if (isOpen) return;
+    if (isOpen || dealingPay) return;
+    // Once this table has already been paid, clicking the dock action button immediately serves a fresh table!
+    if (mealPaid) {
+      clearTableBills();
+      bus.emit('meal:serveNew');
+      return;
+    }
     isOpen = true;
-    paidThisOpen = false;
     lastTriggerEl = document.activeElement;
     render();
     if (elModal) elModal.classList.add('is-open');
@@ -403,14 +551,9 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     st.billsPaid += 1;
     storage.flush();
 
-    paidThisOpen = true;
-    audio.payOk();
-    frog.startTalk('happy', 1.2);
     bus.emit('coins:updated', { naiwaCoins: st.naiwaCoins, delta: -currentTotal });
-    bus.emit('checkout:paid', { paid: currentTotal, naiwaCoins: st.naiwaCoins });
-    emitPayability();
-    render();
-    if (elBtnNewTable) elBtnNewTable.focus();
+    close();
+    startSixBillSlap();
   }
 
   if (elBtnClose) elBtnClose.addEventListener('click', close);
@@ -448,6 +591,7 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
     tryCollectBillAt(groundPos) {
       return tryCollectBillByRay(null, null, groundPos);
     },
+    isMealPaid() { return mealPaid; },
     isOpen() { return isOpen; }
   };
 }

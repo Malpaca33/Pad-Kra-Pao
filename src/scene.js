@@ -401,11 +401,11 @@ export function createSceneRig(decoded, quality) {
   meshProps.frustumCulled = false;
   scene.add(meshProps);
 
-  // 13. 3D Physical Naiwa Banknote Pool (for bill-by-bill checkout)
+  // 13. 3D Physical Naiwa Banknote Pool (0..6 for lying-Naiwa spit bills, 8..13 for 6-bill table checkout slap)
   const billGeo = createBanknoteGeometry();
   const matBill = createCeramicMaterial({ map: texProps, color: 0xffffff, shininess: 14, specStrength: 0.12 });
   const billPool = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     const bm = new Mesh(billGeo, matBill);
     bm.visible = false;
     bm.frustumCulled = false;

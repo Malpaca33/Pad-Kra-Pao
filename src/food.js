@@ -68,16 +68,13 @@ export function createFoodSystem(rig, bus) {
       { key: 'steel', ratio: r1 },
       { key: 'curry', ratio: rc }
     ];
-    let total = 0;
+    const anyEaten = hasAnyEaten();
     for (let i = 0; i < specs.length; i++) {
       const s = specs[i];
       const info = DISH_PRICES[s.key];
       const eatenPct = Math.round((1 - s.ratio) * 100);
       const cleared = s.ratio <= 0.001;
       const touched = eatenPct > 0;
-      if (touched) {
-        total += info.price;
-      }
       items.push({
         key: s.key,
         name: info.name,
@@ -87,14 +84,15 @@ export function createFoodSystem(rig, bus) {
         touched
       });
     }
-    const billCount = total > 0 ? Math.min(7, Math.max(1, Math.ceil(total / BILL_UNIT))) : 0;
+    const total = anyEaten ? (BILL_UNIT * 6) : 0;
+    const billCount = anyEaten ? 6 : 0;
     return {
       items,
       total,
       billUnit: BILL_UNIT,
       billCount,
       allCleared: areAllCleared(),
-      hasAnyEaten: hasAnyEaten()
+      hasAnyEaten: anyEaten
     };
   }
 

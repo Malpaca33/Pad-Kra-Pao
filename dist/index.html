@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>嘎抛饭喂奶蛙</title>
+  <title>Pad Kra Pao · 嘎抛饭喂奶蛙</title>
   <style>
     :root {
       /* Warm Porcelain & Ink Neutral Ramp (no pure #000 / #fff) */
@@ -30,9 +30,22 @@
       --c-accent-hover: #a32b17;
       --c-accent-ink: #fbf7ee;
 
-      /* Semantic Status Tokens */
+      /* Semantic & Miniature Dish Silhouette Tokens */
       --c-success: #2b6637;
       --c-gold: #a86f10;
+      --c-dish-porc-base: #f7f0e2;
+      --c-dish-porc-track: rgba(196, 82, 42, 0.20);
+      --c-dish-porc-arc: #c85228;
+      --c-dish-porc-food: #9e4c28;
+      --c-dish-steel-base: #d8dfe5;
+      --c-dish-steel-track: rgba(82, 92, 102, 0.22);
+      --c-dish-steel-arc: #535d66;
+      --c-dish-steel-food: #8f4726;
+      --c-dish-curry-base: #eedec0;
+      --c-dish-curry-track: rgba(188, 126, 20, 0.22);
+      --c-dish-curry-arc: #c28014;
+      --c-dish-curry-food: #d89620;
+      --c-dish-yolk: #ec9d18;
 
       /* Closed 4px Spacing Scale */
       --sp-1: 4px;
@@ -58,7 +71,6 @@
       --dur-base: 200ms;
       --dur-slow: 280ms;
       --ease-out: cubic-bezier(0.2, 0, 0, 1);
-      --ease-in: cubic-bezier(0.4, 0, 1, 1);
 
       --vh: 1vh;
     }
@@ -134,7 +146,7 @@
       box-shadow: 0 0 0 1px var(--c-border), 0 4px 12px var(--c-shadow-amb);
     }
 
-    /* HUD Shell — Two Clean Left Alignment Lines, Zero Glassmorphism */
+    /* HUD Shell */
     #hud {
       position: fixed;
       inset: 0;
@@ -144,15 +156,20 @@
     }
     #hud.is-dimmed { opacity: 0.28; }
 
-    /* Top-Left Status Plaque */
-    #hud-top {
+    /* Top-Left Row: Status Plaque + 3 Dish-Shaped Circular Progress Badges Beside It */
+    #hud-top-row {
       position: absolute;
       left: var(--sp-6);
       top: calc(env(safe-area-inset-top) + var(--sp-6));
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    #hud-top {
       background: var(--c-surface);
       border-radius: var(--r-lg);
       padding: var(--sp-3) var(--sp-4);
-      min-width: 192px;
       display: flex;
       flex-direction: column;
       gap: var(--sp-1);
@@ -191,29 +208,61 @@
       transform: translateY(-1px);
     }
 
-    #hud-bars {
+    /* 3 Miniature Top-Down Plate Progress Circles/Ovals Beside Plaque */
+    #dish-rings {
       display: flex;
+      align-items: center;
       gap: var(--sp-2);
-      margin-top: var(--sp-1);
     }
-    .bar-seg {
-      position: relative;
-      flex: 1;
-      height: 4px;
-      border-radius: var(--r-xs);
-      background: var(--c-border);
-      overflow: hidden;
+    .dish-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      filter: drop-shadow(0 4px 10px var(--c-shadow-amb));
+      transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
     }
-    .bar-seg::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: var(--r-xs);
-      background: var(--c-ink-secondary);
-      transform-origin: left center;
-      transform: scaleX(var(--v, 1));
-      transition: transform var(--dur-base) var(--ease-out);
+    .dish-badge.is-empty {
+      opacity: 0.56;
     }
+    .dish-svg {
+      display: block;
+      overflow: visible;
+    }
+    .dish-arc {
+      fill: none;
+      stroke-width: 3;
+      stroke-linecap: round;
+      transition: stroke-dashoffset var(--dur-base) var(--ease-out);
+    }
+    .dish-track {
+      fill: none;
+      stroke-width: 3;
+    }
+    .dish-fill-group {
+      transform-box: fill-box;
+      transform-origin: center center;
+      transition: transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+    }
+
+    /* Dish 1: Round Cream Floral Porcelain Plate */
+    #dish-porcelain .dish-well { fill: var(--c-dish-porc-base); stroke: var(--c-border-strong); stroke-width: 1; }
+    #dish-porcelain .dish-track { stroke: var(--c-dish-porc-track); }
+    #dish-porcelain .dish-arc { stroke: var(--c-dish-porc-arc); transform: rotate(-90deg); transform-origin: 20px 20px; }
+    #dish-porcelain .dish-food { fill: var(--c-dish-porc-food); }
+    #dish-porcelain .dish-yolk { fill: var(--c-dish-yolk); }
+
+    /* Dish 2: Oval Brushed Stainless-Steel Plate */
+    #dish-steel .dish-well { fill: var(--c-dish-steel-base); stroke: var(--c-border-strong); stroke-width: 1; }
+    #dish-steel .dish-track { stroke: var(--c-dish-steel-track); }
+    #dish-steel .dish-arc { stroke: var(--c-dish-steel-arc); }
+    #dish-steel .dish-food { fill: var(--c-dish-steel-food); }
+    #dish-steel .dish-yolk { fill: var(--c-dish-yolk); }
+
+    /* Dish 3: Golden Curry Fishball Bowl / Dish */
+    #dish-curry .dish-well { fill: var(--c-dish-curry-base); stroke: var(--c-border-strong); stroke-width: 1; }
+    #dish-curry .dish-track { stroke: var(--c-dish-curry-track); }
+    #dish-curry .dish-arc { stroke: var(--c-dish-curry-arc); transform: rotate(-90deg); transform-origin: 20px 20px; }
+    #dish-curry .dish-food { fill: var(--c-dish-curry-food); }
 
     /* Bottom-Left Action Dock (Concentric: outer 16px = inner 8px + padding 8px) */
     #hud-bottom {
@@ -286,7 +335,7 @@
       }
     }
 
-    /* Sole Primary Action Accent when Ready to Pay */
+    /* Sole Primary Action Accent when Ready to Pay or Serve New Table */
     #btn-checkout.is-ready {
       background: var(--c-accent);
       color: var(--c-accent-ink);
@@ -698,11 +747,11 @@
 
     #card-img {
       display: block;
-      width: 84%;
-      max-width: 304px;
+      width: 86%;
+      max-width: 312px;
       border-radius: var(--r-md);
-      border: 1px solid var(--c-border);
-      background: var(--c-receipt);
+      box-shadow: 0 8px 24px var(--c-shadow-amb);
+      background: var(--c-accent);
       -webkit-user-select: auto;
       user-select: auto;
       -webkit-touch-callout: default;
@@ -723,9 +772,10 @@
     }
 
     @media (max-width: 600px) {
-      #hud-top {
+      #hud-top-row {
         left: var(--sp-4);
         top: calc(env(safe-area-inset-top) + var(--sp-4));
+        gap: var(--sp-2);
       }
       #hud-bottom {
         left: var(--sp-4);
@@ -754,17 +804,56 @@
   </div>
 
   <div id="hud">
-    <div id="hud-top">
-      <div id="hud-title">嘎抛饭喂奶蛙</div>
-      <div id="hud-sub">
-        <span id="stat-bites">0 口</span>
-        <span id="stat-sep" aria-hidden="true">·</span>
-        <span id="stat-coins">0 奶币</span>
+    <div id="hud-top-row">
+      <div id="hud-top">
+        <div id="hud-title">嘎抛饭喂奶蛙</div>
+        <div id="hud-sub">
+          <span id="stat-bites">0 口</span>
+          <span id="stat-sep" aria-hidden="true">·</span>
+          <span id="stat-coins">0 奶币</span>
+        </div>
       </div>
-      <div id="hud-bars" aria-hidden="true">
-        <div id="bar-porcelain" class="bar-seg"></div>
-        <div id="bar-steel" class="bar-seg"></div>
-        <div id="bar-curry" class="bar-seg"></div>
+
+      <div id="dish-rings" aria-hidden="true">
+        <!-- 1. Round Floral Cream Porcelain Plate -->
+        <div id="dish-porcelain" class="dish-badge">
+          <svg class="dish-svg" width="40" height="40" viewBox="0 0 40 40">
+            <circle class="dish-well" cx="20" cy="20" r="18" />
+            <circle class="dish-track" cx="20" cy="20" r="15" />
+            <circle id="arc-porcelain" class="dish-arc" cx="20" cy="20" r="15" />
+            <g id="fill-porcelain" class="dish-fill-group">
+              <circle class="dish-food" cx="20" cy="20" r="8.5" />
+              <circle class="dish-yolk" cx="18.5" cy="18.8" r="3.4" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- 2. Oval Brushed Stainless-Steel Plate -->
+        <div id="dish-steel" class="dish-badge">
+          <svg class="dish-svg" width="46" height="38" viewBox="0 0 46 38">
+            <ellipse class="dish-well" cx="23" cy="19" rx="21" ry="16" />
+            <ellipse class="dish-track" cx="23" cy="19" rx="18" ry="13" />
+            <path id="arc-steel" class="dish-arc" d="M 23 6 A 18 13 0 1 1 22.99 6" />
+            <g id="fill-steel" class="dish-fill-group">
+              <ellipse class="dish-food" cx="23" cy="19" rx="10.5" ry="7.2" />
+              <circle class="dish-yolk" cx="21.5" cy="18.2" r="3.4" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- 3. Golden Curry Fishball Dish -->
+        <div id="dish-curry" class="dish-badge">
+          <svg class="dish-svg" width="40" height="40" viewBox="0 0 40 40">
+            <circle class="dish-well" cx="20" cy="20" r="18" />
+            <circle class="dish-track" cx="20" cy="20" r="15" />
+            <circle id="arc-curry" class="dish-arc" cx="20" cy="20" r="15" />
+            <g id="fill-curry" class="dish-fill-group">
+              <circle class="dish-food" cx="17" cy="18" r="3.6" />
+              <circle class="dish-food" cx="23.5" cy="18.4" r="3.6" />
+              <circle class="dish-food" cx="20.2" cy="23.4" r="3.6" />
+            </g>
+          </svg>
+        </div>
       </div>
     </div>
 
@@ -800,7 +889,7 @@
       <div id="checkout-items"></div>
       <div id="checkout-total-row">
         <span id="checkout-total-label">应付</span>
-        <span id="checkout-total">0 奶币</span>
+        <span id="checkout-total">300,000 奶币</span>
       </div>
       <div id="checkout-note" class="is-empty"></div>
       <div id="checkout-paid-stamp">已结清</div>
