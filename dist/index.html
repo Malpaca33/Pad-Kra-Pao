@@ -90,8 +90,6 @@
       top: 12px;
       top: calc(env(safe-area-inset-top) + 8px);
       max-width: 60%;
-    }
-    .hud-pill {
       background: rgba(243, 234, 216, 0.94);
       border-radius: 12px;
       padding: 5px 12px;
@@ -102,7 +100,7 @@
       box-shadow: inset 0 0 0 1px rgba(31, 26, 23, 0.14), 0 2px 0 rgba(31, 26, 23, 0.22);
     }
     @supports ((-webkit-backdrop-filter: blur(4px)) or (backdrop-filter: blur(4px))) {
-      .hud-pill, #hud-bottom {
+      #hud-top, #hud-bottom {
         background: rgba(243, 234, 216, 0.88);
         -webkit-backdrop-filter: blur(4px);
         backdrop-filter: blur(4px);
@@ -117,7 +115,8 @@
       color: var(--c-ink);
       white-space: nowrap;
     }
-    .dot-chili {
+    #hud-title::before {
+      content: "";
       display: inline-block;
       width: 10px;
       height: 10px;
@@ -136,11 +135,13 @@
       white-space: nowrap;
     }
     #hud-bars {
+      position: absolute;
+      left: 4px;
+      bottom: -9px;
       display: flex;
-      margin-top: 5px;
-      padding-left: 4px;
     }
     .bar-seg {
+      position: relative;
       width: 28px;
       height: 4px;
       border-radius: 2px;
@@ -149,17 +150,18 @@
       margin-right: 5px;
     }
     .bar-seg:last-child { margin-right: 0; }
-    .bar-fill {
-      display: block;
-      width: 100%;
-      height: 100%;
+    .bar-seg::after {
+      content: "";
+      position: absolute;
+      top: 0; right: 0; bottom: 0; left: 0;
       border-radius: 2px;
       transform-origin: left center;
+      transform: scaleX(var(--v, 1));
       transition: transform 200ms ease;
     }
-    .bar-fill.porcelain { background: var(--c-chili); }
-    .bar-fill.steel { background: var(--c-steel-lo); }
-    .bar-fill.curry { background: var(--c-curry); }
+    .bar-seg.porcelain::after { background: var(--c-chili); }
+    .bar-seg.steel::after { background: var(--c-steel-lo); }
+    .bar-seg.curry::after { background: var(--c-curry); }
     #hud-bottom {
       position: absolute;
       left: 50%;
@@ -403,7 +405,8 @@
       user-select: auto;
       -webkit-touch-callout: default;
     }
-    #card-hint {
+    #card-sheet::after {
+      content: attr(data-hint);
       margin-top: 8px;
       font-size: 12px;
       line-height: 16px;
@@ -453,14 +456,12 @@
 
   <div id="hud">
     <div id="hud-top">
-      <div class="hud-pill">
-        <div id="hud-title"><span class="dot-chili"></span>嘎抛饭喂奶蛙</div>
-        <div id="hud-sub">第 1 碗 · 已喂 0 口</div>
-      </div>
+      <div id="hud-title">嘎抛饭喂奶蛙</div>
+      <div id="hud-sub">第 1 碗 · 已喂 0 口</div>
       <div id="hud-bars">
-        <div class="bar-seg"><span id="bar-porcelain" class="bar-fill porcelain"></span></div>
-        <div class="bar-seg"><span id="bar-steel" class="bar-fill steel"></span></div>
-        <div class="bar-seg"><span id="bar-curry" class="bar-fill curry"></span></div>
+        <div id="bar-porcelain" class="bar-seg porcelain"></div>
+        <div id="bar-steel" class="bar-seg steel"></div>
+        <div id="bar-curry" class="bar-seg curry"></div>
       </div>
     </div>
 
@@ -482,10 +483,9 @@
   </div>
 
   <div id="card-modal">
-    <div id="card-sheet">
+    <div id="card-sheet" data-hint="">
       <button id="btn-card-close" type="button" aria-label="关闭">×</button>
       <img id="card-img" alt="奶蛙干饭战绩卡" />
-      <div id="card-hint"></div>
       <div id="card-actions">
         <button id="btn-save" class="act-btn" type="button">保存到相册</button>
         <button id="btn-post" class="act-btn" type="button">发小红书</button>

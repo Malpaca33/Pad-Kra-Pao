@@ -13,7 +13,7 @@
 | **阶段 0 · 立项、参考归档、UIUX 规范与基准确认** | ✅ 已完成 | coordinator + Opus 5.5 | `references/01_raw`~`04_annotated`、`docs/UI_UX_EXECUTION_SPEC.md`、`docs/PLAN.md` |
 | **阶段 1 · Blender 5.2 全量建模（A01–A12）** | ✅ 已完成（2026-12-12） | `assets-3d` | `pipeline/build_gapao_assets.py`、实渲 `asset_sheet.png`、`poster.webp`（含新增精确 50000 奶币、精化圆盘/流心荷包蛋、酸柑水≈2×甜辣酱体积） |
 | **阶段 2 · WebP 图集与零 `.glb` 量化打包** | ✅ 已完成（2026-12-12） | `assets-3d` | `public/assets/assets.js` + `atlas_*.webp` + `bg.webp` + `poster.webp`（三角面 ≤ 22k） |
-| **阶段 3 · Three.js r162 单文件运行时 + 交互/ASMR/HUD** | 🟡 并行脚手架中 | `runtime-web` | `index.html`、`src/`、`scripts/build.mjs`、`dist/`、`releases/naiwa-gapao-rice.zip` |
+| **阶段 3 · Three.js r162 单文件运行时 + 交互/ASMR/HUD** | ✅ 已完成（2026-12-12） | `runtime-web` | `index.html`、`src/`（16 模块）、`scripts/build.mjs`、`dist/`、`releases/naiwa-gapao-rice.zip`（393.63 KB ≤ 650 KB，G4 0 命中，G5 acorn ES2017 0 报错） |
 | **阶段 4 · G1–G12 全门禁与小红书审计** | ⏳ 待验收 | `verifier` | `audit_artifact.py` 0 ERROR、G1–G12 实测数据、4 尺寸零遮挡截图 |
 
 ## 关键纠偏与用户追加要求（已锁定）
@@ -31,3 +31,11 @@
 - 世界坐标网格：table / food_batch / yolk_curry_gloss / curry_balls / table_props / contact_shadows；局部坐标网格（原点底面中心，靠 `meta.anchors` 摆放）：plate_*、curry_box、frog_*、spoon、spoon_food
 
 - 修订（verifier #6）：陶盘/钢盘 X 锚点拉开为 -0.160/+0.170（净缝 0.0525 m ≈ 0.079W，相机距离按内容宽 0.92W 重解为 2.5123 m），海报勺内食物已隐藏，酸柑水/甜辣酱贴图已按轮廓归一去白边；assets.js gzip 159496 B，贴图 79112 B，poster 19286 B。
+
+## 阶段 3 实测数据（runtime-web）
+- 最终包体（G1）：`releases/naiwa-gapao-rice.zip` = **403,076 B（393.63 KB / 预算 650 KB）**
+- 单文件打包：`dist/assets/app.js`（Three.js r162 tree-shaken + 16 运行时模块，ES2017 classic IIFE）原始 541,476 B，`assets.js` 原始 292,888 B
+- 语法门禁（G5）：`acorn --ecma2017` 解析 `app.js` 与 `assets.js` 均为 **0 报错**
+- 禁用 API 门禁（G4）：`dist/` 全量扫描 **0 命中**（无 `fetch(`/`XMLHttpRequest`/`WebAssembly`/`new Worker`/`type="module"`/`.glb`/`eval(`/`new Function`/`http://`/`https://`）
+- 小红书审计：`audit_artifact.py ./dist` 与 `audit_artifact.py ./releases/naiwa-gapao-rice.zip` 均 `PASS: 8 file(s), 0 warning(s)`
+- DOM 节点：`index.html` 静态 **39** 节点（运行时移除 `#poster` 后 **37**，≤ 40）；设计 Draw Calls 上限 **15**（≤ 16）；已暴露 `window.__GAPAO_DEBUG__` 供 verifier 跑 G2/G3/G7/G11 实测

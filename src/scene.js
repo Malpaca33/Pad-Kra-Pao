@@ -208,10 +208,9 @@ export function createSceneRig(decoded, quality) {
   meshSpoon.frustumCulled = false;
   spoonGroup.add(meshSpoon);
 
-  // 11. Spoon Food (LOCAL space attached to spoon at foodLocal, 1 DC)
+  // 11. Spoon Food (already positioned in spoon local space at bowl center, 1 DC)
   const matSpoonFood = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 24 });
   const meshSpoonFood = new Mesh(m.spoon_food || new BufferGeometry(), matSpoonFood);
-  meshSpoonFood.position.copy(foodLocal);
   meshSpoonFood.visible = false;
   meshSpoonFood.frustumCulled = false;
   meshSpoon.add(meshSpoonFood);
