@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
@@ -28,6 +29,12 @@ function safeTrash(targetPath) {
   } catch (_) {
     fs.rmSync(targetPath, { recursive: true, force: true });
   }
+}
+
+function shortHash(filePath) {
+  if (!fs.existsSync(filePath)) return '1';
+  const buf = fs.readFileSync(filePath);
+  return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 8);
 }
 
 function copyPublicAssets() {
@@ -120,9 +127,13 @@ async function main() {
     appCode = appCode.replace(/https:\/\/discourse\.threejs\.org\/[^\s"']+/g, 'three-lighting-guide');
     fs.writeFileSync(appPath, appCode, 'utf8');
 
-    fs.copyFileSync(path.join(ROOT, 'index.html'), path.join(DIST, 'index.html'));
     const copied = copyPublicAssets();
     console.log(`[build] Copied ${copied.length} asset(s) from public/assets.`);
+
+    // 1. Pack offline Xiaohongshu ZIP with clean un-queried local paths
+    const distHtmlPath = path.join(DIST, 'index.html');
+    const rawHtml = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    fs.writeFileSync(distHtmlPath, rawHtml, 'utf8');
 
     if (fs.existsSync(ZIP_PATH)) {
       safeTrash(ZIP_PATH);
@@ -131,6 +142,17 @@ async function main() {
       cwd: DIST,
       stdio: 'inherit'
     });
+
+    // 2. Inject SHA-256 content hashes into dist/index.html for GitHub Pages so mobile WebViews never load stale cached JS
+    const appHash = shortHash(appPath);
+    const assetsHash = shortHash(path.join(DIST_ASSETS, 'assets.js'));
+    const posterHash = shortHash(path.join(DIST_ASSETS, 'poster.webp'));
+    const webHtml = rawHtml
+      .replace('./assets/poster.webp', `./assets/poster.webp?v=${posterHash}`)
+      .replace('./assets/assets.js', `./assets/assets.js?v=${assetsHash}`)
+      .replace('./assets/app.js', `./assets/app.js?v=${appHash}`);
+    fs.writeFileSync(distHtmlPath, webHtml, 'utf8');
+    console.log(`[build] Stamped dist/index.html cache-busters: app=${appHash}, assets=${assetsHash}`);
   }
 
   const appCheck = checkES2017(path.join(DIST_ASSETS, 'app.js'));

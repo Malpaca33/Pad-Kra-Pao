@@ -1,4 +1,5 @@
 .DS_Store
+.wrangler/
 pipeline/build/tile_*.png
 pipeline/build/poster_raw.png
 __pycache__/
