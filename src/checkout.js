@@ -477,7 +477,7 @@ export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, 
           elBtnPay.classList.remove('is-primary');
         }
       } else {
-        setNote('还差 ' + need.toLocaleString() + ' 奶币，戳躺蛙吐币。');
+        setNote('还差 ' + need.toLocaleString() + ' 奶币，喂躺蛙鱼丸或戳它吐币。');
         if (elBtnPay) {
           elBtnPay.textContent = '去找躺蛙';
           elBtnPay.dataset.mode = 'guide';

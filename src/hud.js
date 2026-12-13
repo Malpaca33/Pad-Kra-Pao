@@ -33,6 +33,7 @@ export function createHud({ storage, audio, bus }) {
   let coinBumpTimer = 0;
   let isCarrying = false;
   let isCloseup = false;
+  let isFrogFull = false;
 
   // Exact perimeter lengths for SVG stroke-dashoffset progress arcs
   const CIRC_ROUND = 94.25; // 2 * pi * 15
@@ -143,14 +144,31 @@ export function createHud({ storage, audio, bus }) {
     elBtnCheckout.disabled = Boolean(dealingPay);
     if (mealPaid) {
       elBtnCheckout.textContent = '再来一桌';
-      elBtnCheckout.classList.toggle('is-ready', Boolean(allCleared));
+      elBtnCheckout.classList.toggle('is-ready', Boolean(allCleared || isFrogFull));
     } else {
       elBtnCheckout.textContent = '结账';
-      elBtnCheckout.classList.toggle('is-ready', Boolean(canPay || allCleared));
+      elBtnCheckout.classList.toggle('is-ready', Boolean(canPay || allCleared || isFrogFull));
+    }
+  });
+
+  bus.on('frog:full', () => {
+    isFrogFull = true;
+    if (!elBtnCheckout) return;
+    elBtnCheckout.classList.add('is-ready');
+    elBtnCheckout.classList.remove('is-pulse');
+    void elBtnCheckout.offsetWidth;
+    elBtnCheckout.classList.add('is-pulse');
+  });
+
+  bus.on('meal:serveNew', () => {
+    isFrogFull = false;
+    if (elBtnCheckout) {
+      elBtnCheckout.classList.remove('is-ready', 'is-pulse');
     }
   });
 
   bus.on('checkout:paid', () => {
+    isFrogFull = false;
     if (elBtnCard && !elBtnCard.disabled) {
       elBtnCard.classList.remove('is-pulse');
       void elBtnCard.offsetWidth;

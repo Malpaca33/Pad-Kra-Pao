@@ -151,7 +151,7 @@ export function createFrogSystem(rig, bus) {
   function triggerBlink() { blinkTimer = 0.38; }
   function triggerGlare() { glareTimer = 0.9; }
   function triggerLunge() { lungeTimer = 0.34; }
-  function setBelly(v) { bellyTarget = Math.max(0, Math.min(1, v)); }
+  function setBelly(v) { bellyTarget = Math.max(0, Math.min(1.45, v)); }
   function isFull() { return bellyTarget >= 0.999; }
   function getBelly() { return bellyTarget; }
   function burpDeflate(burp) { if (burp) burpTimer = 1.0; bellyTarget = 0; spiceLevel = 0; }

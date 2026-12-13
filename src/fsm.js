@@ -69,7 +69,10 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   let dismissingCloseup = false;
 
   const FULL_BITES = 36;
+  const MAX_OVERFULL_BITES = 2;
   let tableBites = 0;
+  let lyingCurryCount = 0;
+  let lyingPokeSpitCount = 0;
   let pendingFlavor = { spicy: false, sour: false, milky: false };
   let teaseTimes = [];
   let snapTimer = 0;
@@ -260,6 +263,10 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     return Math.hypot(standScr.x - spoonScr.x, standScr.y - spoonScr.y) < radiusPx * scale;
   }
 
+  function isHardFull() {
+    return tableBites >= FULL_BITES + MAX_OVERFULL_BITES;
+  }
+
   function lyingEats() {
     heistTimer = 0;
     heldFood = null;
@@ -272,9 +279,14 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     up.y += 0.12;
     fx.burst('curry', up, 5);
     audio.bite();
-    audio.coinCollect();
-    sayAt('躺蛙吃丸子！', up, true);
-    bus.emit('checkout:spitOne');
+    if (lyingCurryCount < 6) {
+      lyingCurryCount++;
+      audio.coinCollect();
+      sayAt('躺蛙吃丸子！', up, true);
+      bus.emit('checkout:spitOne');
+    } else {
+      sayAt('躺蛙吃饱丸子啦！', up, false);
+    }
     if (state === 'CARRYING' || state === 'ANTICIPATION') setState('IDLE');
   }
 
@@ -305,12 +317,14 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     refuseCooldown = 1.3;
     frog.triggerShakeHead();
     frog.setMouthOpen(0);
-    sayAt('吃撑了！', anchors.mouth, true);
+    sayAt('不能吃了，快结账吧！', anchors.mouth, true);
     bus.emit('frog:full');
   }
 
   function resetTable() {
     tableBites = 0;
+    lyingCurryCount = 0;
+    lyingPokeSpitCount = 0;
     pendingFlavor = { spicy: false, sour: false, milky: false };
     teaseTimes = [];
     heistTimer = 0;
@@ -356,12 +370,11 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       hits.sort((a, b) => a.t - b.t);
       const best = hits[0];
       if (best.kind === 'frog') {
-        if (frog.isFull()) {
-          frog.burpDeflate(true);
-          tableBites = Math.floor(FULL_BITES * 0.7);
-          frog.setBelly(0.7);
+        if (tableBites >= FULL_BITES) {
+          frog.triggerPoke();
           audio.burp();
-          sayAt('嗝——', anchors.mouth, false);
+          sayAt(isHardFull() ? '别戳了要吐了，快结账吧！' : '吃撑了别戳肚子！', anchors.mouth, true);
+          if (isHardFull()) bus.emit('frog:full');
           return;
         }
         frog.triggerPoke();
@@ -371,7 +384,15 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       if (best.kind === 'lying') {
         endCloseup();
         food.triggerPropBounce(0);
-        bus.emit('checkout:spitOne');
+        if (lyingPokeSpitCount < 1) {
+          lyingPokeSpitCount++;
+          bus.emit('checkout:spitOne');
+        } else {
+          audio.squeak();
+          const up = anchors.propStand.clone();
+          up.y += 0.14;
+          sayAt('只吐一次啦，喂我吃鱼丸！', up, false);
+        }
         return;
       }
       if (best.kind === 'prop') {
@@ -418,7 +439,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       }
       return;
     }
-    if (frog.isFull()) {
+    if (isHardFull()) {
       refuseBite();
       return;
     }
@@ -426,7 +447,13 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     const flavors = heldFood.flavors || {};
     heldFood = null;
     tableBites++;
-    frog.setBelly(tableBites / FULL_BITES);
+    if (tableBites <= FULL_BITES) {
+      frog.setBelly(tableBites / FULL_BITES);
+    } else if (tableBites === FULL_BITES + 1) {
+      frog.setBelly(1.22);
+    } else {
+      frog.setBelly(1.45);
+    }
     food.setSpoonFoodVisual(null);
 
     hitstop = 0.05;
@@ -467,8 +494,15 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     if (comboCount >= 2) {
       food.triggerPropBounce(0);
     }
-    if (frog.isFull()) {
-      setTimeout(() => sayAt('吃撑了！', anchors.mouth, true), 700);
+    if (tableBites === FULL_BITES) {
+      setTimeout(() => sayAt('吃饱啦！', anchors.mouth, true), 520);
+    } else if (tableBites === FULL_BITES + 1) {
+      setTimeout(() => sayAt('真的吃不下了…', anchors.mouth, true), 460);
+    } else if (tableBites >= FULL_BITES + MAX_OVERFULL_BITES) {
+      setTimeout(() => {
+        sayAt('不能吃了不能吃了，变卡戴珊了！', anchors.mouth, true);
+        bus.emit('frog:full');
+      }, 420);
     }
 
     bitesSinceCloseup++;
@@ -668,7 +702,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
           sayAt('不吃丸子，给躺蛙！', anchors.mouth, false);
           audio.squeak();
         }
-      } else if (frog.isFull()) {
+      } else if (isHardFull()) {
         refuseBite();
       } else {
         setState('ANTICIPATION');
