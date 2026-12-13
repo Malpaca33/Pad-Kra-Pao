@@ -98,6 +98,7 @@ async function boot() {
     checkout.update(dt);
     perf.tickFps(dt);
 
+    rig.syncBills();
     rendererRig.renderer.render(rig.scene, rendererRig.camera);
 
     if (!firstFrameDone) {

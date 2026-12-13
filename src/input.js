@@ -53,7 +53,7 @@ export function createInputSystem(canvas, rendererRig, bus) {
   function computeAim(sx, sy, pointerType) {
     if (pointerType === 'touch') {
       const { scale } = rendererRig.getSize();
-      const offset = Math.min(28, 20 * scale);
+      const offset = 44 * scale;
       return { x: sx, y: sy - offset };
     }
     return { x: sx, y: sy };

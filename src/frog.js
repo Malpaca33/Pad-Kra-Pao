@@ -40,6 +40,20 @@ export function createFrogSystem(rig, bus) {
   let eyeScaleY = 1.0;
   let swayVal = 0;
 
+  let implodeTimer = 0;
+  let implodeVal = 0;
+  let bellyVal = 0;
+  let bellyTarget = 0;
+  let burpTimer = 0;
+  let coolTimer = 0;
+  let deadpanTimer = 0;
+  let glareTimer = 0;
+  let blinkTimer = 0;
+  let lungeTimer = 0;
+  let spiceLevel = 0;
+  let flavorFace = '';
+  let chewSpicy = false;
+
   function setLookTarget(spoonPos, anticipation) {
     if (chatFacing) {
       targetYaw = 0.36;
@@ -69,9 +83,17 @@ export function createFrogSystem(rig, bus) {
     talkTimer = duration || 1.25;
   }
 
-  function startChew(foodType) {
+  function startChew(foodType, flavors) {
     chewFood = foodType || 'rice';
-    if (chewFood === 'meat') {
+    const fl = flavors || {};
+    flavorFace = '';
+    chewSpicy = chewFood === 'meat' || Boolean(fl.spicy);
+    if (fl.spicy && chewFood !== 'meat') spiceLevel++;
+    if (chewFood === 'meat') spiceLevel++;
+    if (fl.sour) flavorFace = 'sour';
+    if (fl.milky && spiceLevel > 0) flavorFace = flavorFace === 'sour' ? 'sour' : 'cool';
+    if (fl.milky && fl.sour && fl.spicy) flavorFace = 'deadpan';
+    if (chewFood === 'meat' || (fl.spicy && chewFood !== 'meat')) {
       chewDuration = 1.1;
       spicyStreak++;
       curryStreak = 0;
@@ -99,7 +121,20 @@ export function createFrogSystem(rig, bus) {
     let label = pickSticker(chewFood);
     let gold = false;
     let spicySuper = false;
-    if (chewFood === 'meat' && spicyStreak >= 3) {
+    if (flavorFace === 'deadpan') {
+      deadpanTimer = 1.8;
+      spiceLevel = 0;
+      label = '';
+    } else if (flavorFace === 'sour') {
+      implodeTimer = 0.45;
+      label = '酸到内爆！';
+      if (fl.milky) spiceLevel = 0;
+    } else if (flavorFace === 'cool') {
+      coolTimer = 1.1;
+      spiceLevel = 0;
+      spicyStreak = 0;
+      label = '奶香灭火～';
+    } else if (chewFood === 'meat' && spicyStreak >= 3) {
       label = '辣到冒烟';
       spicySuper = true;
       spicyStreak = 0;
@@ -109,9 +144,17 @@ export function createFrogSystem(rig, bus) {
       curryStreak = 0;
     }
 
-    bus.emit('frog:expression', { foodType: chewFood, label, gold, spicySuper });
-    return chewDuration;
+    bus.emit('frog:expression', { foodType: chewFood, label, gold, spicySuper, flavorFace, spiceLevel });
+    return flavorFace === 'deadpan' ? Math.max(chewDuration, 1.8) : chewDuration;
   }
+
+  function triggerBlink() { blinkTimer = 0.38; }
+  function triggerGlare() { glareTimer = 0.9; }
+  function triggerLunge() { lungeTimer = 0.34; }
+  function setBelly(v) { bellyTarget = Math.max(0, Math.min(1, v)); }
+  function isFull() { return bellyTarget >= 0.999; }
+  function getBelly() { return bellyTarget; }
+  function burpDeflate(burp) { if (burp) burpTimer = 1.0; bellyTarget = 0; spiceLevel = 0; }
 
   function triggerShakeHead() {
     shakeTimer = 0.36;
@@ -147,8 +190,8 @@ export function createFrogSystem(rig, bus) {
       }
       squash = -0.06 * Math.sin((phase % 1) * Math.PI * 2);
 
-      if (chewFood === 'meat') {
-        targetBlush = 0.8;
+      if (chewSpicy && flavorFace !== 'cool' && flavorFace !== 'deadpan') {
+        targetBlush = Math.min(1.0, 0.7 + 0.12 * spiceLevel);
         targetEye = 0.6;
       } else if (chewFood === 'egg') {
         targetEye = 0.25;
@@ -172,6 +215,50 @@ export function createFrogSystem(rig, bus) {
       }
     }
 
+    if (flavorFace === 'cool' && coolTimer > 0) {
+      coolTimer = Math.max(0, coolTimer - dt);
+      targetEye = 0.25;
+      targetSway = Math.sin(time * 7) * (5 * Math.PI / 180);
+      targetBlush = 0;
+    }
+    if (deadpanTimer > 0) {
+      deadpanTimer = Math.max(0, deadpanTimer - dt);
+      targetEye = 0.7;
+      squash = 0;
+      targetSway = 0;
+      targetBlush = 0;
+      if (deadpanTimer === 0) bus.emit('frog:deadpanDone');
+    }
+    if (blinkTimer > 0) {
+      blinkTimer = Math.max(0, blinkTimer - dt);
+      targetEye = blinkTimer > 0.19 ? 0.1 : 1.0;
+    }
+    if (glareTimer > 0) {
+      glareTimer = Math.max(0, glareTimer - dt);
+      targetEye = 0.45;
+    }
+    if (lungeTimer > 0) {
+      lungeTimer = Math.max(0, lungeTimer - dt);
+      squash += Math.sin((lungeTimer / 0.34) * Math.PI) * 0.09;
+      targetMouth = lungeTimer > 0.12 ? 1.0 : 0.0;
+    }
+    if (implodeTimer > 0) {
+      implodeTimer = Math.max(0, implodeTimer - dt);
+    }
+    const implodeTarget = implodeTimer > 0 ? Math.sin((implodeTimer / 0.45) * Math.PI) : 0;
+    implodeVal += (implodeTarget - implodeVal) * (1 - Math.exp(-dt * 30));
+    u.uImplode.value = implodeVal;
+
+    let burpPulse = 0;
+    if (burpTimer > 0) {
+      burpTimer = Math.max(0, burpTimer - dt);
+      burpPulse = Math.sin((1 - burpTimer) * Math.PI * 3.0) * 0.12 * burpTimer;
+      squash += burpPulse;
+      targetMouth = burpTimer > 0.55 ? 0.9 : 0.0;
+    }
+    bellyVal += (bellyTarget - bellyVal) * (1 - Math.exp(-dt * (bellyTarget < bellyVal ? 7 : 3.5)));
+    u.uBelly.value = bellyVal;
+
     if (pokeTimer > 0) {
       pokeTimer = Math.max(0, pokeTimer - dt);
       squash += Math.sin(pokeTimer * 28) * 0.05;
@@ -193,6 +280,7 @@ export function createFrogSystem(rig, bus) {
     eyeScaleY += (targetEye - eyeScaleY) * k;
     swayVal += (targetSway - swayVal) * k;
 
+    if (rig.meshes && rig.meshes.frogEyes) rig.meshes.frogEyes.visible = curMouth > 0.05;
     u.uHeadYaw.value = curYaw + shakeYaw;
     u.uHeadPitch.value = curPitch;
     u.uMouthOpen.value = curMouth;
@@ -211,6 +299,14 @@ export function createFrogSystem(rig, bus) {
     startChew,
     triggerShakeHead,
     triggerPoke,
+    triggerBlink,
+    triggerGlare,
+    triggerLunge,
+    setBelly,
+    isFull,
+    getBelly,
+    burpDeflate,
+    getSpiceLevel() { return spiceLevel; },
     update
   };
 }

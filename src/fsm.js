@@ -68,6 +68,15 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   let closeupTimer = 0;
   let dismissingCloseup = false;
 
+  const FULL_BITES = 36;
+  let tableBites = 0;
+  let pendingFlavor = { spicy: false, sour: false, milky: false };
+  let teaseTimes = [];
+  let snapTimer = 0;
+  let heistTimer = 0;
+  let refuseCooldown = 0;
+  const FLAVOR_TINT = { spicy: [0.88, 0.36, 0.16], sour: [0.72, 0.85, 0.30], milky: [1.0, 0.97, 0.90] };
+
   const spoonPos = anchors.spoonRest.clone();
   const spoonTarget = anchors.spoonRest.clone();
   const prevSpoonGround = anchors.spoonRest.clone();
@@ -196,6 +205,86 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     return tmpPt;
   }
 
+  function sayAt(label, worldPos, gold) {
+    const sp = projectToScreen(worldPos, projVec);
+    bus.emit('hud:sticker', { label, gold: Boolean(gold), x: sp.x, y: sp.y - 36 });
+  }
+
+  function makeHeld(foodType, plateKey) {
+    const flavors = { spicy: pendingFlavor.spicy, sour: pendingFlavor.sour, milky: pendingFlavor.milky };
+    pendingFlavor = { spicy: false, sour: false, milky: false };
+    return { foodType, plateKey, flavors };
+  }
+
+  function tintSpoonFood(kind) {
+    const u = rig.materials && rig.materials.spoonFood && rig.materials.spoonFood.uniforms.uColor;
+    if (!u) return;
+    const t = FLAVOR_TINT[kind];
+    u.value.r += (t[0] - u.value.r) * 0.4;
+    u.value.g += (t[1] - u.value.g) * 0.4;
+    u.value.b += (t[2] - u.value.b) * 0.4;
+  }
+
+  function pourSeasoning(propIdx) {
+    const kind = propIdx === 2 ? 'milky' : (propIdx === 3 ? 'spicy' : 'sour');
+    const names = { milky: '三花淡奶', spicy: '甜辣酱', sour: '酸柑水' };
+    const pv = (anchors.propPivots && anchors.propPivots[propIdx]) || anchors.propStand;
+    food.triggerPropBounce(propIdx);
+    audio.pour();
+    const splashKind = kind === 'spicy' ? 'meat' : (kind === 'sour' ? 'cucumber' : 'rice');
+    const tgt = heldFood ? spoonPos : (anchors.platePorcelain || pv);
+    const at = tgt.clone();
+    at.y = Math.max(at.y, 0.07);
+    fx.burst(splashKind, at, 6);
+    if (heldFood) {
+      heldFood.flavors[kind] = true;
+      tintSpoonFood(kind);
+      sayAt('这口加了' + names[kind], spoonPos, false);
+    } else {
+      pendingFlavor[kind] = true;
+      sayAt('下一口加' + names[kind], pv.clone().setY(pv.y + 0.18), false);
+    }
+  }
+
+  function registerTease() {
+    const now = performance.now();
+    teaseTimes = teaseTimes.filter((t) => now - t < 5000);
+    teaseTimes.push(now);
+    const n = teaseTimes.length;
+    const mp = anchors.mouth;
+    if (n === 1) {
+      frog.triggerBlink();
+      sayAt('？', mp, false);
+    } else if (n === 2) {
+      frog.triggerGlare();
+      sayAt('盯…', mp, false);
+    } else {
+      teaseTimes = [];
+      frog.triggerLunge();
+      zoomTimer = 0.36;
+      audio.slurp();
+      sayAt('别晃了！', mp, true);
+      snapTimer = 0.16;
+    }
+  }
+
+  function refuseBite() {
+    if (refuseCooldown > 0) return;
+    refuseCooldown = 1.3;
+    frog.triggerShakeHead();
+    frog.setMouthOpen(0);
+    sayAt('吃撑了！', anchors.mouth, true);
+    bus.emit('frog:full');
+  }
+
+  function resetTable() {
+    tableBites = 0;
+    pendingFlavor = { spicy: false, sour: false, milky: false };
+    teaseTimes = [];
+    heistTimer = 0;
+    frog.burpDeflate(false);
+  }
+
   function handleTap(e) {
     const ro = e.rayOrigin;
     const rd = e.rayDir;
@@ -235,18 +324,26 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       hits.sort((a, b) => a.t - b.t);
       const best = hits[0];
       if (best.kind === 'frog') {
+        if (frog.isFull()) {
+          frog.burpDeflate(true);
+          tableBites = Math.floor(FULL_BITES * 0.7);
+          frog.setBelly(0.7);
+          audio.burp();
+          sayAt('嗝——', anchors.mouth, false);
+          return;
+        }
         frog.triggerPoke();
         triggerCloseup('poke', 'happy');
         return;
       }
       if (best.kind === 'lying') {
         endCloseup();
+        food.triggerPropBounce(0);
         bus.emit('checkout:spitOne');
         return;
       }
       if (best.kind === 'prop') {
-        food.triggerPropBounce(best.propIdx);
-        audio.propTap();
+        pourSeasoning(best.propIdx);
         return;
       }
     }
@@ -280,8 +377,15 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
   function completeBite() {
     if (!heldFood) return;
+    if (frog.isFull()) {
+      refuseBite();
+      return;
+    }
     const foodType = heldFood.foodType;
+    const flavors = heldFood.flavors || {};
     heldFood = null;
+    tableBites++;
+    frog.setBelly(tableBites / FULL_BITES);
     food.setSpoonFoodVisual(null);
 
     hitstop = 0.05;
@@ -307,7 +411,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     storage.scheduleSave();
 
     audio.bite();
-    chewLeft = frog.startChew(foodType);
+    chewLeft = frog.startChew(foodType, flavors);
     setState('CHEWING');
 
     const headPos = anchors.mouth.clone();
@@ -321,6 +425,9 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
     if (comboCount >= 2) {
       food.triggerPropBounce(0);
+    }
+    if (frog.isFull()) {
+      setTimeout(() => sayAt('吃撑了！', anchors.mouth, true), 700);
     }
 
     bitesSinceCloseup++;
@@ -386,7 +493,16 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     audio.refillSlide();
   }
 
+  bus.on('meal:serveNew', resetTable);
   bus.on('meal:serveNew', startServeNewTable);
+  bus.on('coins:updated', (e) => {
+    if (e && e.delta < 0 && frog.getBelly() > 0.01) {
+      frog.burpDeflate(true);
+      tableBites = 0;
+      audio.burp();
+      sayAt('嗝——', anchors.mouth, false);
+    }
+  });
   bus.on('closeup:dismiss', endCloseup);
 
   bus.on('input:down', (e) => {
@@ -397,10 +513,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     const blend = rendererRig.getChatBlend ? rendererRig.getChatBlend() : 0;
     if (closeupActive || blend > 0.16) {
       endCloseup();
-      dismissingCloseup = true;
-      pointerDown = true;
-      spoonEngaged = false;
-      return;
+      dismissingCloseup = false;
     }
 
     dismissingCloseup = false;
@@ -472,7 +585,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
         const needPx = hit.foodType === 'cucumber' ? 14 * scale : 24 * scale;
         if (hit.foodType !== 'curry' && scoopDistPx >= needPx) {
           if (food.consumeScoop(hit)) {
-            heldFood = { foodType: hit.foodType, plateKey: hit.plateKey };
+            heldFood = makeHeld(hit.foodType, hit.plateKey);
             scoopDistPx = 0;
             scoopDwell = 0;
             if (state !== 'CHEWING') setState('CARRYING');
@@ -506,12 +619,17 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     }
 
     if (state === 'CARRYING' && dMouthPx < R1) {
-      setState('ANTICIPATION');
-      audio.mouthAh();
+      if (frog.isFull()) {
+        refuseBite();
+      } else {
+        setState('ANTICIPATION');
+        audio.mouthAh();
+      }
     } else if (state === 'ANTICIPATION' && dMouthPx > R1 + 24 * scale) {
       setState('CARRYING');
       frog.setMouthOpen(0);
       mouthHoldMs = 0;
+      registerTease();
     }
 
     if (state === 'ANTICIPATION') {
@@ -560,7 +678,13 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   });
 
   bus.on('frog:chewTick', (e) => audio.chew(e.foodType));
+  bus.on('frog:deadpanDone', () => {
+    sayAt('这钱给你，求别喂了', anchors.mouth, true);
+    bus.emit('checkout:spitOne');
+  });
   bus.on('frog:expression', (e) => {
+    if (e.flavorFace === 'sour') audio.pucker();
+    else if (e.flavorFace === 'cool') audio.slurp();
     if (e.spicySuper) {
       fx.burst('steam', anchors.mouth, 6);
       audio.steam();
@@ -580,6 +704,38 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       return;
     }
     if (shakeCooldown > 0) shakeCooldown -= dt;
+    if (refuseCooldown > 0) refuseCooldown -= dt;
+    if (snapTimer > 0) {
+      snapTimer -= dt;
+      if (snapTimer <= 0 && heldFood && state !== 'CHEWING') {
+        const sv = refuseCooldown;
+        completeBite();
+        if (!heldFood && sv > 0) refuseCooldown = sv;
+      }
+    }
+
+    if (heldFood && heldFood.foodType === 'curry' && pointerDown && spoonEngaged && state !== 'REFILL') {
+      const dStand = Math.hypot(spoonPos.x - anchors.propStand.x, spoonPos.z - anchors.propStand.z);
+      if (dStand < 0.10) {
+        heistTimer += dt;
+        if (heistTimer >= 0.45) {
+          heistTimer = 0;
+          heldFood = null;
+          food.setSpoonFoodVisual(null);
+          food.triggerPropBounce(0);
+          const up = anchors.propStand.clone();
+          up.y += 0.12;
+          fx.burst('curry', up, 5);
+          audio.boing();
+          sayAt('截胡！', up, true);
+          if (state === 'CARRYING' || state === 'ANTICIPATION') setState('IDLE');
+        }
+      } else {
+        heistTimer = Math.max(0, heistTimer - dt * 2);
+      }
+    } else {
+      heistTimer = 0;
+    }
 
     if (closeupTimer > 0) {
       closeupTimer -= dt;
@@ -601,7 +757,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       const needDwell = scoopTarget.foodType === 'curry' ? 0.11 : 0.09;
       if (scoopDwell >= needDwell) {
         if (food.consumeScoop(scoopTarget)) {
-          heldFood = { foodType: scoopTarget.foodType, plateKey: scoopTarget.plateKey };
+          heldFood = makeHeld(scoopTarget.foodType, scoopTarget.plateKey);
           if (scoopTarget.foodType === 'curry') {
             audio.scoopBall();
             fx.burst('curry', spoonPos, 3);
@@ -721,7 +877,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       }
       if (action === 'feed') {
         const ft = arg || 'meat';
-        heldFood = { foodType: ft, plateKey: 'porcelain' };
+        heldFood = makeHeld(ft, 'porcelain');
         food.setSpoonFoodVisual(ft);
         completeBite();
         return true;

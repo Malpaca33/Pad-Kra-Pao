@@ -280,6 +280,28 @@ export function createAudioSystem(initialMuted) {
     },
     propTap() {
       playWarmNote('triangle', 320, 230, 0.06, 0.12);
+    },
+    pour() {
+      playWarmNote('sine', 520, 300, 0.09, 0.10);
+      playWarmNote('sine', 640, 380, 0.08, 0.08, 0.07);
+      playWarmNote('sine', 480, 280, 0.08, 0.07, 0.15);
+    },
+    pucker() {
+      playWarmNote('sawtooth', 1500, 380, 0.22, 0.09);
+      playWarmNote('sine', 900, 260, 0.30, 0.10, 0.05);
+    },
+    boing() {
+      playWarmNote('sine', 180, 520, 0.14, 0.16);
+      playWarmNote('sine', 520, 220, 0.20, 0.12, 0.14);
+    },
+    burp() {
+      playWarmNote('sawtooth', 130, 62, 0.32, 0.16);
+      playWarmNote('square', 98, 54, 0.22, 0.07, 0.04);
+      playWarmNote('sine', 700, 180, 0.40, 0.08, 0.30);
+    },
+    slurp() {
+      playWarmNote('sine', 260, 760, 0.16, 0.14);
+      playWarmNote('triangle', 760, 200, 0.14, 0.12, 0.16);
     }
   };
 }

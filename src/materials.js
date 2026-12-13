@@ -582,7 +582,9 @@ export function createFrogBodyMaterial(opts) {
       uSquash: { value: 0.0 },
       uSway: { value: 0.0 },
       uHeadYaw: { value: 0.0 },
-      uHeadPitch: { value: 0.0 }
+      uHeadPitch: { value: 0.0 },
+      uImplode: { value: 0.0 },
+      uBelly: { value: 0.0 }
     },
     vertexShader: `
       precision mediump float;
@@ -595,6 +597,8 @@ export function createFrogBodyMaterial(opts) {
       uniform float uSway;
       uniform float uHeadYaw;
       uniform float uHeadPitch;
+      uniform float uImplode;
+      uniform float uBelly;
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNorm;
@@ -613,6 +617,12 @@ export function createFrogBodyMaterial(opts) {
         vec3 pos = position;
         vec3 nrm = normal;
         float headW = smoothstep(0.18, 0.24, position.y);
+
+        float faceM = max(color.r, max(color.g, color.b));
+        pos = mix(pos, vec3(0.0, 0.262, 0.045), uImplode * 0.34 * faceM);
+        float bw = smoothstep(0.02, 0.08, position.y) * (1.0 - smoothstep(0.13, 0.21, position.y));
+        pos.xz = (pos.xz - vec2(0.0, 0.01)) * (1.0 + 0.62 * uBelly * bw) + vec2(0.0, 0.01);
+        pos.z += uBelly * bw * 0.028;
 
         pos.y -= color.r * uMouthOpen * 0.020;
         pos.z += color.r * uMouthOpen * 0.007;

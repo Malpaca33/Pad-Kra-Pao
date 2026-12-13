@@ -1,4 +1,7 @@
 import {
+  InstancedMesh,
+  Object3D,
+  Matrix4,
   Scene,
   Mesh,
   Group,
@@ -22,6 +25,61 @@ import {
   createShadowMaterial,
   createBgMaterial
 } from './materials.js';
+
+function mergeFloorIntoPlate(plateGeo, floorGeo, floorY) {
+  if (!plateGeo || !plateGeo.getAttribute('position')) return plateGeo || new BufferGeometry();
+  const pp = plateGeo.getAttribute('position');
+  const pn = plateGeo.getAttribute('normal');
+  const pu = plateGeo.getAttribute('uv');
+  const pi = plateGeo.getIndex();
+  let best = -1;
+  let bestR = 1e9;
+  for (let i = 0; i < pp.count; i++) {
+    if (Math.abs(pp.getY(i) - floorY) < 0.008) {
+      const r = Math.hypot(pp.getX(i), pp.getZ(i));
+      if (r < bestR) { bestR = r; best = i; }
+    }
+  }
+  if (best < 0) {
+    for (let i = 0; i < pp.count; i++) {
+      const r = Math.hypot(pp.getX(i), pp.getZ(i)) + Math.abs(pp.getY(i) - floorY) * 4;
+      if (r < bestR) { bestR = r; best = i; }
+    }
+  }
+  const fu = pu.getX(best);
+  const fv = pu.getY(best);
+  const fp = floorGeo.getAttribute('position');
+  const fn = floorGeo.getAttribute('normal');
+  const fi = floorGeo.getIndex();
+  const n0 = pp.count;
+  const n1 = fp.count;
+  const pos = new Float32Array((n0 + n1) * 3);
+  const nor = new Float32Array((n0 + n1) * 3);
+  const uvs = new Float32Array((n0 + n1) * 2);
+  pos.set(pp.array.subarray(0, n0 * 3), 0);
+  nor.set(pn.array.subarray(0, n0 * 3), 0);
+  uvs.set(pu.array.subarray(0, n0 * 2), 0);
+  for (let i = 0; i < n1; i++) {
+    pos[(n0 + i) * 3] = fp.getX(i);
+    pos[(n0 + i) * 3 + 1] = fp.getY(i);
+    pos[(n0 + i) * 3 + 2] = fp.getZ(i);
+    nor[(n0 + i) * 3] = fn.getX(i);
+    nor[(n0 + i) * 3 + 1] = fn.getY(i);
+    nor[(n0 + i) * 3 + 2] = fn.getZ(i);
+    uvs[(n0 + i) * 2] = fu;
+    uvs[(n0 + i) * 2 + 1] = fv;
+  }
+  const idx0 = pi ? pi.count : n0;
+  const idx = new Uint16Array(idx0 + fi.count);
+  for (let i = 0; i < idx0; i++) idx[i] = pi ? pi.getX(i) : i;
+  for (let i = 0; i < fi.count; i++) idx[idx0 + i] = fi.getX(i) + n0;
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('normal', new BufferAttribute(nor, 3));
+  g.setAttribute('uv', new BufferAttribute(uvs, 2));
+  g.setIndex(new BufferAttribute(idx, 1));
+  return g;
+}
 
 function ensureAttr(geo, name, defaultVal) {
   if (geo && !geo.getAttribute(name)) {
@@ -235,37 +293,27 @@ export function createSceneRig(decoded, quality) {
 
   // 2. Porcelain Plate + solid inner cream bottom (prevents hollow hole when food is eaten)
   const matPorcelain = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 52, specStrength: 0.24 });
-  const meshPorcelain = new Mesh(m.plate_porcelain || new BufferGeometry(), matPorcelain);
+  const geoPorcFloor = new CircleGeometry(plateRadius * 0.78, 32);
+  geoPorcFloor.rotateX(-Math.PI / 2);
+  geoPorcFloor.translate(0, platePorcFloorY - 0.0025, 0);
+  const meshPorcelain = new Mesh(mergeFloorIntoPlate(m.plate_porcelain, geoPorcFloor, platePorcFloorY), matPorcelain);
   meshPorcelain.position.copy(platePorcPos);
   meshPorcelain.rotation.y = platePorcYaw;
   meshPorcelain.frustumCulled = false;
   scene.add(meshPorcelain);
 
-  const matPorcFloor = createCeramicMaterial({ color: 0xf1e7d4, shininess: 46, specStrength: 0.20 });
-  const geoPorcFloor = new CircleGeometry(plateRadius * 0.78, 32);
-  geoPorcFloor.rotateX(-Math.PI / 2);
-  const meshPorcFloor = new Mesh(geoPorcFloor, matPorcFloor);
-  meshPorcFloor.position.set(0, platePorcFloorY - 0.0025, 0);
-  meshPorcFloor.frustumCulled = false;
-  meshPorcelain.add(meshPorcFloor);
-
   // 3. Steel Oval Plate + solid brushed-steel inner bottom
   const matSteelPlate = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 58, specStrength: 0.28 });
   matSteelPlate.uniforms.uLowQuality = { value: 0 };
-  const meshSteelPlate = new Mesh(m.plate_steel || new BufferGeometry(), matSteelPlate);
+  const geoSteelFloor = new CircleGeometry(1.0, 32);
+  geoSteelFloor.rotateX(-Math.PI / 2);
+  geoSteelFloor.scale(steelAxes[0] * 0.84, 1, steelAxes[1] * 0.84);
+  geoSteelFloor.translate(0, plateSteelFloorY - 0.0025, 0);
+  const meshSteelPlate = new Mesh(mergeFloorIntoPlate(m.plate_steel, geoSteelFloor, plateSteelFloorY), matSteelPlate);
   meshSteelPlate.position.copy(plateSteelPos);
   meshSteelPlate.rotation.y = plateSteelYaw;
   meshSteelPlate.frustumCulled = false;
   scene.add(meshSteelPlate);
-
-  const matSteelFloor = createSteelMaterial({ radial: true, lowQuality: lowQ });
-  const geoSteelFloor = new CircleGeometry(1.0, 32);
-  geoSteelFloor.rotateX(-Math.PI / 2);
-  const meshSteelFloor = new Mesh(geoSteelFloor, matSteelFloor);
-  meshSteelFloor.scale.set(steelAxes[0] * 0.84, 1, steelAxes[1] * 0.84);
-  meshSteelFloor.position.set(0, plateSteelFloorY - 0.0025, 0);
-  meshSteelFloor.frustumCulled = false;
-  meshSteelPlate.add(meshSteelFloor);
 
   // 4. Curry Box
   const matBox = createCeramicMaterial({ map: texFood, color: 0xffffff, shininess: 18, specStrength: 0.14 });
@@ -405,12 +453,35 @@ export function createSceneRig(decoded, quality) {
   const billGeo = createBanknoteGeometry();
   const matBill = createCeramicMaterial({ map: texProps, color: 0xffffff, shininess: 14, specStrength: 0.12 });
   const billPool = [];
-  for (let i = 0; i < 16; i++) {
-    const bm = new Mesh(billGeo, matBill);
+  matBill.vertexShader = matBill.vertexShader
+    .replace('vec4 wp = modelMatrix * vec4(position + uOffset, 1.0);', 'vec4 wp = modelMatrix * instanceMatrix * vec4(position + uOffset, 1.0);')
+    .replace('normalize(mat3(modelMatrix) * normal)', 'normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal)');
+  const BILL_N = 16;
+  const meshBills = new InstancedMesh(billGeo, matBill, BILL_N);
+  meshBills.frustumCulled = false;
+  meshBills.visible = false;
+  scene.add(meshBills);
+  const zeroMat = new Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < BILL_N; i++) {
+    const bm = new Object3D();
     bm.visible = false;
-    bm.frustumCulled = false;
-    scene.add(bm);
     billPool.push(bm);
+    meshBills.setMatrixAt(i, zeroMat);
+  }
+  function syncBills() {
+    let any = false;
+    for (let i = 0; i < BILL_N; i++) {
+      const o = billPool[i];
+      if (o.visible) {
+        any = true;
+        o.updateMatrix();
+        meshBills.setMatrixAt(i, o.matrix);
+      } else {
+        meshBills.setMatrixAt(i, zeroMat);
+      }
+    }
+    meshBills.visible = any;
+    if (any) meshBills.instanceMatrix.needsUpdate = true;
   }
 
   // 14. Contact Shadows
@@ -431,18 +502,15 @@ export function createSceneRig(decoded, quality) {
     const val = isLow ? 1.0 : 0.0;
     matTable.uniforms.uLowQuality.value = val;
     matSteelPlate.uniforms.uLowQuality.value = val;
-    matSteelFloor.uniforms.uLowQuality.value = val;
   }
 
   function setPlateOffset(plateKey, vec) {
     if (plateKey === 'porcelain') {
       matPorcelain.uniforms.uOffset.value.copy(vec);
-      matPorcFloor.uniforms.uOffset.value.copy(vec);
       matFood.uniforms.uPlateOffset0.value.copy(vec);
       matYolk.uniforms.uPlateOffset0.value.copy(vec);
     } else if (plateKey === 'steel') {
       matSteelPlate.uniforms.uOffset.value.copy(vec);
-      matSteelFloor.uniforms.uOffset.value.copy(vec);
       matFood.uniforms.uPlateOffset1.value.copy(vec);
       matYolk.uniforms.uPlateOffset1.value.copy(vec);
     } else if (plateKey === 'curry') {
@@ -456,6 +524,7 @@ export function createSceneRig(decoded, quality) {
     scene,
     anchors,
     billPool,
+    syncBills,
     meshes: {
       table: meshTable,
       platePorcelain: meshPorcelain,

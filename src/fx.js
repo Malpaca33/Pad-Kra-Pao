@@ -118,6 +118,7 @@ export function createFxSystem(scene, bus) {
       pos[i3 + 2] += vel[i3 + 2] * dt;
       alpha[i] = Math.max(0, life[i] / maxLife[i]);
     }
+    points.visible = any;
     if (any) {
       attrPos.needsUpdate = true;
       attrCol.needsUpdate = true;
