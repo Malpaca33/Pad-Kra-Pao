@@ -8,23 +8,23 @@ const SPIT_LINES = ['吐币啦', '噗，吐了', '拿去花'];
 
 // 7 fanned tabletop landing spots for bills spat out by lying Naiwa (pool 0..6)
 const BILL_SLOTS = [
-  { x: 0.18, z: -0.06, yaw: -0.25 },
-  { x: 0.08, z: -0.05, yaw: -0.08 },
-  { x: 0.25, z: 0.02, yaw: 0.18 },
-  { x: -0.07, z: -0.07, yaw: 0.14 },
-  { x: 0.15, z: 0.03, yaw: -0.34 },
-  { x: 0.28, z: -0.09, yaw: -0.12 },
-  { x: -0.03, z: 0.03, yaw: 0.24 }
+  { x: 0.10, z: -0.050, yaw: -0.12 },
+  { x: 0.05, z: -0.062, yaw: 0.06 },
+  { x: 0.00, z: -0.048, yaw: -0.05 },
+  { x: -0.05, z: -0.060, yaw: 0.12 },
+  { x: -0.10, z: -0.050, yaw: -0.10 },
+  { x: -0.14, z: -0.066, yaw: 0.08 },
+  { x: 0.025, z: -0.072, yaw: 0.0 }
 ];
 
 // 6 front-and-center tabletop slap positions right in front of standing Naiwa (pool 8..13)
 const PAY_SLAP_SLOTS = [
-  { x: -0.046, z: 0.012, yaw: -0.24 },
-  { x: -0.018, z: -0.008, yaw: -0.10 },
-  { x: 0.012, z: 0.008, yaw: 0.04 },
-  { x: 0.040, z: -0.010, yaw: 0.18 },
-  { x: -0.008, z: 0.020, yaw: -0.15 },
-  { x: 0.024, z: 0.002, yaw: 0.26 }
+  { x: -0.07, z: -0.052, yaw: -0.10 },
+  { x: -0.035, z: -0.062, yaw: 0.04 },
+  { x: 0.0, z: -0.050, yaw: -0.03 },
+  { x: 0.035, z: -0.062, yaw: 0.08 },
+  { x: 0.07, z: -0.052, yaw: -0.06 },
+  { x: 0.0, z: -0.072, yaw: 0.02 }
 ];
 
 export function createCheckoutSystem({ rig, rendererRig, food, frog, fx, audio, storage, bus }) {

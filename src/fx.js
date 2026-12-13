@@ -99,6 +99,25 @@ export function createFxSystem(scene, bus) {
     }
   }
 
+  function pour(color, origin, n) {
+    const scaleCount = activeCap < MAX_PARTICLES ? 0.5 : 1.0;
+    const total = Math.max(1, Math.round((n || 3) * scaleCount));
+    for (let i = 0; i < total; i++) {
+      spawnOne(
+        origin.x + (Math.random() - 0.5) * 0.008,
+        origin.y,
+        origin.z + (Math.random() - 0.5) * 0.008,
+        (Math.random() - 0.5) * 0.03,
+        -0.06 - Math.random() * 0.05,
+        (Math.random() - 0.5) * 0.03,
+        color[0], color[1], color[2],
+        9 + Math.random() * 3,
+        0.45 + Math.random() * 0.15,
+        1.4
+      );
+    }
+  }
+
   function update(dt) {
     let any = false;
     for (let i = 0; i < MAX_PARTICLES; i++) {
@@ -135,10 +154,12 @@ export function createFxSystem(scene, bus) {
     mat.uniforms.uScale.value = Math.max(1.0, dpr);
   }
 
+  bus.on('pour:drip', (e) => pour(e.color, e.pos, e.n));
   bus.on('yolk:poke', (e) => burst('egg', e.pos, 8));
 
   return {
     burst,
+    pour,
     update,
     setLowQuality,
     setDprScale

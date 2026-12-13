@@ -73,6 +73,8 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   let pendingFlavor = { spicy: false, sour: false, milky: false };
   let teaseTimes = [];
   let snapTimer = 0;
+  let strokeFromBox = false;
+  let eatTimer = 0;
   let heistTimer = 0;
   let refuseCooldown = 0;
   const FLAVOR_TINT = { spicy: [0.88, 0.36, 0.16], sour: [0.72, 0.85, 0.30], milky: [1.0, 0.97, 0.90] };
@@ -229,13 +231,15 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     const kind = propIdx === 2 ? 'milky' : (propIdx === 3 ? 'spicy' : 'sour');
     const names = { milky: '三花淡奶', spicy: '甜辣酱', sour: '酸柑水' };
     const pv = (anchors.propPivots && anchors.propPivots[propIdx]) || anchors.propStand;
-    food.triggerPropBounce(propIdx);
+    if (food.isPouring()) return;
+    let tgt = spoonPos;
+    if (!heldFood) {
+      const dP = Math.hypot(anchors.platePorcelain.x - pv.x, anchors.platePorcelain.z - pv.z);
+      const dS = Math.hypot(anchors.plateSteel.x - pv.x, anchors.plateSteel.z - pv.z);
+      tgt = dP <= dS ? anchors.platePorcelain : anchors.plateSteel;
+    }
+    food.startPour(propIdx, tgt);
     audio.pour();
-    const splashKind = kind === 'spicy' ? 'meat' : (kind === 'sour' ? 'cucumber' : 'rice');
-    const tgt = heldFood ? spoonPos : (anchors.platePorcelain || pv);
-    const at = tgt.clone();
-    at.y = Math.max(at.y, 0.07);
-    fx.burst(splashKind, at, 6);
     if (heldFood) {
       heldFood.flavors[kind] = true;
       tintSpoonFood(kind);
@@ -244,6 +248,21 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       pendingFlavor[kind] = true;
       sayAt('下一口加' + names[kind], pv.clone().setY(pv.y + 0.18), false);
     }
+  }
+
+  function lyingEats() {
+    heistTimer = 0;
+    heldFood = null;
+    food.setSpoonFoodVisual(null);
+    food.triggerPropBounce(0);
+    const up = anchors.propStand.clone();
+    up.y += 0.12;
+    fx.burst('curry', up, 5);
+    audio.bite();
+    audio.coinCollect();
+    sayAt('躺蛙吃丸子！', up, true);
+    bus.emit('checkout:spitOne');
+    if (state === 'CARRYING' || state === 'ANTICIPATION') setState('IDLE');
   }
 
   function registerTease() {
@@ -377,6 +396,15 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
   function completeBite() {
     if (!heldFood) return;
+    if (heldFood.foodType === 'curry') {
+      if (refuseCooldown <= 0) {
+        refuseCooldown = 1.1;
+        frog.triggerShakeHead();
+        frog.setMouthOpen(0);
+        sayAt('不吃丸子，给躺蛙！', anchors.mouth, false);
+      }
+      return;
+    }
     if (frog.isFull()) {
       refuseBite();
       return;
@@ -518,6 +546,13 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
     dismissingCloseup = false;
     pointerDown = true;
+    {
+      const bx = anchors.curryBox;
+      const nearBox = Math.abs(e.ground.x - bx.x) < ((anchors.boxSize && anchors.boxSize[0]) || 0.2) * 0.5 + 0.08
+        && Math.abs(e.ground.z - bx.z) < ((anchors.boxSize && anchors.boxSize[2]) || 0.158) * 0.5 + 0.08;
+      const nearRest = Math.hypot(e.ground.x - anchors.spoonRest.x, e.ground.z - anchors.spoonRest.z) < 0.12;
+      strokeFromBox = nearBox || nearRest;
+    }
     // Do not teleport spoon on initial press; engage spoon smoothly once pointer drags
     spoonEngaged = Boolean(heldFood);
     if (spoonEngaged) {
@@ -544,7 +579,8 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
     if (e.movedMax < 6 * scale) return;
 
-    const hit = food.hitTestZone(e.ground);
+    let hit = food.hitTestZone(e.ground);
+    if (hit && strokeFromBox && hit.zone !== 'curry') hit = null;
     if (!spoonEngaged) {
       spoonEngaged = true;
       spoonFlyTimer = 0.08;
@@ -619,7 +655,14 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     }
 
     if (state === 'CARRYING' && dMouthPx < R1) {
-      if (frog.isFull()) {
+      if (heldFood.foodType === 'curry') {
+        if (refuseCooldown <= 0) {
+          refuseCooldown = 1.1;
+          frog.triggerShakeHead();
+          sayAt('不吃丸子，给躺蛙！', anchors.mouth, false);
+          audio.squeak();
+        }
+      } else if (frog.isFull()) {
         refuseBite();
       } else {
         setState('ANTICIPATION');
@@ -644,6 +687,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   });
 
   bus.on('input:up', (e) => {
+    strokeFromBox = false;
     if (state === 'REFILL') return;
     pointerDown = false;
     spoonEngaged = false;
@@ -653,6 +697,14 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     if (dismissingCloseup) {
       dismissingCloseup = false;
       return;
+    }
+
+    if (heldFood && heldFood.foodType === 'curry' && !e.isTap) {
+      const dSt = Math.hypot(spoonPos.x - anchors.propStand.x, spoonPos.z - anchors.propStand.z);
+      if (dSt < 0.12) {
+        lyingEats();
+        return;
+      }
     }
 
     if (e.isTap) {
@@ -716,20 +768,9 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
     if (heldFood && heldFood.foodType === 'curry' && pointerDown && spoonEngaged && state !== 'REFILL') {
       const dStand = Math.hypot(spoonPos.x - anchors.propStand.x, spoonPos.z - anchors.propStand.z);
-      if (dStand < 0.10) {
+      if (dStand < 0.085) {
         heistTimer += dt;
-        if (heistTimer >= 0.45) {
-          heistTimer = 0;
-          heldFood = null;
-          food.setSpoonFoodVisual(null);
-          food.triggerPropBounce(0);
-          const up = anchors.propStand.clone();
-          up.y += 0.12;
-          fx.burst('curry', up, 5);
-          audio.boing();
-          sayAt('截胡！', up, true);
-          if (state === 'CARRYING' || state === 'ANTICIPATION') setState('IDLE');
-        }
+        if (heistTimer >= 0.15) lyingEats();
       } else {
         heistTimer = Math.max(0, heistTimer - dt * 2);
       }
@@ -800,7 +841,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
       const elapsed = 0.95 - Math.max(0, serveTimer);
       if (elapsed < 0.35) {
         const t = smoothstep(0, 0.35, elapsed);
-        refillVec.set(0, 0, t * 0.48);
+        refillVec.set(t * 0.95, 0, 0);
         rig.setPlateOffset('porcelain', refillVec);
         rig.setPlateOffset('steel', refillVec);
         rig.setPlateOffset('curry', refillVec);
@@ -810,7 +851,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
           food.refillAll();
         }
         const t = 1 - smoothstep(0.35, 0.80, elapsed);
-        refillVec.set(t * 0.32, 0, -t * 0.28);
+        refillVec.set(t * 0.95, 0, 0);
         rig.setPlateOffset('porcelain', refillVec);
         rig.setPlateOffset('steel', refillVec);
         rig.setPlateOffset('curry', refillVec);

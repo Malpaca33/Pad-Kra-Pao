@@ -817,13 +817,23 @@ export function createTablePropsMaterial(opts) {
       uLightDir: { value: LIGHT_DIR },
       uWarmTop: { value: WARM_TOP },
       uCoolSide: { value: COOL_SIDE },
-      uPropBounce: { value: [0, 0, 0, 0, 0] }
+      uPropBounce: { value: [0, 0, 0, 0, 0] },
+      uPourIdx: { value: -1.0 },
+      uPourPivot: { value: new Vector3() },
+      uPourOffset: { value: new Vector3() },
+      uPourDir: { value: new Vector2(0, 1) },
+      uPourTilt: { value: 0.0 }
     },
     side: DoubleSide,
     vertexShader: `
       precision mediump float;
       attribute float aPropId;
       uniform float uPropBounce[5];
+      uniform float uPourIdx;
+      uniform vec3 uPourPivot;
+      uniform vec3 uPourOffset;
+      uniform vec2 uPourDir;
+      uniform float uPourTilt;
       varying vec2 vUv;
       varying vec3 vWorldPos;
       varying vec3 vWorldNorm;
@@ -843,9 +853,19 @@ export function createTablePropsMaterial(opts) {
           pos.x += b * h * 0.22;
           pos.z += b * 0.008 * sin(pos.x * 40.0);
         }
+        vec3 nrm = normal;
+        if (abs(float(pid) - uPourIdx) < 0.5) {
+          vec3 ax = vec3(uPourDir.y, 0.0, -uPourDir.x);
+          float c = cos(uPourTilt);
+          float sn = sin(uPourTilt);
+          vec3 q = pos - uPourPivot;
+          q = q * c + cross(ax, q) * sn + ax * dot(ax, q) * (1.0 - c);
+          pos = uPourPivot + q + uPourOffset;
+          nrm = nrm * c + cross(ax, nrm) * sn + ax * dot(ax, nrm) * (1.0 - c);
+        }
         vec4 wp = modelMatrix * vec4(pos, 1.0);
         vWorldPos = wp.xyz;
-        vWorldNorm = normalize(mat3(modelMatrix) * normal);
+        vWorldNorm = normalize(mat3(modelMatrix) * nrm);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,

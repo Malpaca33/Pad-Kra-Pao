@@ -1,12 +1,20 @@
 import { Color } from 'three';
 
 const FOOD_TINT = {
-  rice: new Color(0xf8f3e6),
-  meat: new Color(0x9b4b28),
-  egg: new Color(0xf7aa1c),
-  cucumber: new Color(0x6ba853),
-  curry: new Color(0xd99a26)
+  rice: new Color(0xf6f1e3),
+  meat: new Color(0x6b351e),
+  egg: new Color(0xf59818),
+  cucumber: new Color(0x76b552),
+  curry: new Color(0xe09a22)
 };
+
+const POUR_H = { 2: 0.10, 3: 0.20, 4: 0.245 };
+const POUR_COLOR = { 2: [0.98, 0.96, 0.90], 3: [0.82, 0.08, 0.06], 4: [0.55, 0.85, 0.22] };
+const POUR_DUR = 1.75;
+function sstep(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
 
 // Full meal = 50,000 * 6 = 300,000 Naiwa coins (2 bills per dish, 6 bills total, max 7 bills)
 const BILL_UNIT = 50000;
@@ -125,28 +133,32 @@ export function createFoodSystem(rig, bus) {
   }
 
   function hitTestZone(g) {
-    const rP = (anchors.plateRadius || 0.13) * 1.06;
-    const dx0 = g.x - anchors.platePorcelain.x;
-    const dz0 = g.z - anchors.platePorcelain.z;
-    if (dx0 * dx0 + dz0 * dz0 <= rP * rP) {
-      return classifyPlateFood(0, dx0, dz0, g);
-    }
-
-    const ax = ((anchors.steelAxes && anchors.steelAxes[0]) || 0.149) * 1.06;
-    const az = ((anchors.steelAxes && anchors.steelAxes[1]) || 0.113) * 1.06;
-    const dx1 = (g.x - anchors.plateSteel.x) / ax;
-    const dz1 = (g.z - anchors.plateSteel.z) / az;
-    if (dx1 * dx1 + dz1 * dz1 <= 1.0) {
-      return classifyPlateFood(1, g.x - anchors.plateSteel.x, g.z - anchors.plateSteel.z, g);
-    }
-
-    const bw = ((anchors.boxSize && anchors.boxSize[0]) || 0.2) * 0.54;
-    const bd = ((anchors.boxSize && anchors.boxSize[2]) || 0.158) * 0.54;
+    const bw = ((anchors.boxSize && anchors.boxSize[0]) || 0.2) * 0.5 + 0.03;
+    const bd = ((anchors.boxSize && anchors.boxSize[2]) || 0.158) * 0.5 + 0.03;
     if (Math.abs(g.x - anchors.curryBox.x) <= bw && Math.abs(g.z - anchors.curryBox.z) <= bd) {
       const ballIdx = findNearestBall(g);
       if (ballIdx >= 0) {
         return { zone: 'curry', plateKey: 'curry', foodType: 'curry', ballIdx, height: 0.044 };
       }
+      return null;
+    }
+
+    const rP = anchors.plateRadius || 0.13;
+    const dx0 = g.x - anchors.platePorcelain.x;
+    const dz0 = g.z - anchors.platePorcelain.z;
+    const rP2 = rP * (dz0 > 0.03 ? 0.97 : 1.06);
+    if (dx0 * dx0 + dz0 * dz0 <= rP2 * rP2) {
+      return classifyPlateFood(0, dx0, dz0, g);
+    }
+
+    const sx = (anchors.steelAxes && anchors.steelAxes[0]) || 0.149;
+    const sz = (anchors.steelAxes && anchors.steelAxes[1]) || 0.113;
+    const dzs = g.z - anchors.plateSteel.z;
+    const k1 = dzs > 0.03 ? 0.97 : 1.06;
+    const dx1 = (g.x - anchors.plateSteel.x) / (sx * k1);
+    const dz1 = dzs / (sz * k1);
+    if (dx1 * dx1 + dz1 * dz1 <= 1.0) {
+      return classifyPlateFood(1, g.x - anchors.plateSteel.x, dzs, g);
     }
 
     return null;
@@ -322,7 +334,69 @@ export function createFoodSystem(rig, bus) {
     bus.emit('prop:tap', { propIdx });
   }
 
+  let pour = null;
+
+  function startPour(propIdx, target) {
+    if (pour || !POUR_H[propIdx]) return false;
+    const pivot = (anchors.propPivots && anchors.propPivots[propIdx]);
+    if (!pivot) return false;
+    let dx = target.x - pivot.x;
+    let dz = target.z - pivot.z;
+    const len = Math.hypot(dx, dz) || 1;
+    pour = { idx: propIdx, t: 0, pivot, tx: dx, tz: dz, dx: dx / len, dz: dz / len, emit: 0, H: POUR_H[propIdx] };
+    return true;
+  }
+
+  function updatePour(dt) {
+    const u = materials.props.uniforms;
+    if (!pour) {
+      if (u.uPourIdx.value !== -1.0) u.uPourIdx.value = -1.0;
+      return;
+    }
+    pour.t += dt;
+    const ph = pour.t / POUR_DUR;
+    if (ph >= 1.0) {
+      pour = null;
+      u.uPourIdx.value = -1.0;
+      return;
+    }
+    const lift = sstep(0.0, 0.28, ph);
+    const tiltIn = sstep(0.22, 0.50, ph);
+    const back = 1.0 - sstep(0.80, 1.0, ph);
+    const k = lift * back;
+    let tilt = tiltIn * back * 0.96;
+    if (ph > 0.5 && ph < 0.8) tilt += Math.sin(pour.t * 42) * 0.035;
+    const sT = Math.sin(tilt);
+    const cT = Math.cos(tilt);
+    const offX = (pour.tx - pour.dx * pour.H * sT) * k;
+    const offZ = (pour.tz - pour.dz * pour.H * sT) * k;
+    const offY = Math.max(0.0, 0.17 - pour.H * cT) * k;
+    u.uPourIdx.value = pour.idx;
+    u.uPourPivot.value.copy(pour.pivot);
+    u.uPourOffset.value.set(offX, offY, offZ);
+    u.uPourDir.value.set(pour.dx, pour.dz);
+    u.uPourTilt.value = tilt;
+
+    if (ph > 0.5 && ph < 0.80) {
+      pour.emit += dt * 46;
+      const n = Math.floor(pour.emit);
+      if (n > 0) {
+        pour.emit -= n;
+        bus.emit('pour:drip', {
+          color: POUR_COLOR[pour.idx],
+          n,
+          pos: {
+            x: pour.pivot.x + offX + pour.dx * pour.H * sT * 0.97,
+            y: pour.pivot.y + offY + pour.H * cT * 0.97,
+            z: pour.pivot.z + offZ + pour.dz * pour.H * sT * 0.97
+          }
+        });
+      }
+    }
+  }
+
   function update(dt) {
+    updatePour(dt);
     let yolkDirty = false;
     for (let i = 0; i < 2; i++) {
       const p = plates[i];
@@ -365,6 +439,8 @@ export function createFoodSystem(rig, bus) {
     refillPlate,
     refillAll,
     triggerPropBounce,
+    startPour,
+    isPouring() { return Boolean(pour); },
     getPlateRatio,
     getCurryRatio,
     update,

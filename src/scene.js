@@ -435,7 +435,7 @@ export function createSceneRig(decoded, quality) {
   spoonGroup.add(meshSpoon);
 
   // 11. Spoon Food
-  const matSpoonFood = createCeramicMaterial({ map: texProps, color: 0xffffff, shininess: 22, specStrength: 0.16 });
+  const matSpoonFood = createCeramicMaterial({ color: 0xffffff, shininess: 22, specStrength: 0.16 });
   const meshSpoonFood = new Mesh(m.spoon_food || new BufferGeometry(), matSpoonFood);
   meshSpoonFood.visible = false;
   meshSpoonFood.frustumCulled = false;
