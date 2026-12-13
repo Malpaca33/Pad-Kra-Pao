@@ -250,6 +250,18 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     }
   }
 
+  const standTop = new Vector3();
+  const standScr = new Vector3();
+  const spoonScr = new Vector3();
+  function nearStand(radiusPx) {
+    const { scale } = rendererRig.getSize();
+    standTop.copy(anchors.propStand);
+    standTop.y += 0.08;
+    projectToScreen(standTop, standScr);
+    projectToScreen(spoonPos, spoonScr);
+    return Math.hypot(standScr.x - spoonScr.x, standScr.y - spoonScr.y) < radiusPx * scale;
+  }
+
   function lyingEats() {
     heistTimer = 0;
     heldFood = null;
@@ -700,8 +712,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     }
 
     if (heldFood && heldFood.foodType === 'curry' && !e.isTap) {
-      const dSt = Math.hypot(spoonPos.x - anchors.propStand.x, spoonPos.z - anchors.propStand.z);
-      if (dSt < 0.12) {
+      if (nearStand(90)) {
         lyingEats();
         return;
       }
@@ -767,8 +778,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
     }
 
     if (heldFood && heldFood.foodType === 'curry' && pointerDown && spoonEngaged && state !== 'REFILL') {
-      const dStand = Math.hypot(spoonPos.x - anchors.propStand.x, spoonPos.z - anchors.propStand.z);
-      if (dStand < 0.085) {
+      if (nearStand(72)) {
         heistTimer += dt;
         if (heistTimer >= 0.15) lyingEats();
       } else {
@@ -933,6 +943,12 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
           food.triggerPropBounce(arg || 0);
           audio.propTap();
         }
+        return true;
+      }
+      if (action === 'feedStand') {
+        heldFood = makeHeld('curry', 'curry');
+        food.setSpoonFoodVisual('curry');
+        lyingEats();
         return true;
       }
       if (action === 'pokeFrog') {

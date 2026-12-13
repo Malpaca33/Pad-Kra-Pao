@@ -1,12 +1,16 @@
 import { Color } from 'three';
 
 const FOOD_TINT = {
-  rice: new Color(0xf6f1e3),
-  meat: new Color(0x6b351e),
-  egg: new Color(0xf59818),
-  cucumber: new Color(0x76b552),
-  curry: new Color(0xe09a22)
+  rice: 0xf6f1e3,
+  meat: 0x6b351e,
+  egg: 0xf59818,
+  cucumber: 0x76b552,
+  curry: 0xe09a22
 };
+
+function setRawHex(color, hex) {
+  color.setRGB(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
+}
 
 const POUR_H = { 2: 0.10, 3: 0.20, 4: 0.245 };
 const POUR_COLOR = { 2: [0.98, 0.96, 0.90], 3: [0.82, 0.08, 0.06], 4: [0.55, 0.85, 0.22] };
@@ -273,8 +277,7 @@ export function createFoodSystem(rig, bus) {
     } else {
       meshes.spoonFood.scale.set(1, 1, 1);
     }
-    const tint = FOOD_TINT[foodType] || FOOD_TINT.rice;
-    materials.spoonFood.uniforms.uColor.value.copy(tint);
+    setRawHex(materials.spoonFood.uniforms.uColor.value, FOOD_TINT[foodType] || FOOD_TINT.rice);
   }
 
   function checkNewlyCleared() {
@@ -343,7 +346,7 @@ export function createFoodSystem(rig, bus) {
     let dx = target.x - pivot.x;
     let dz = target.z - pivot.z;
     const len = Math.hypot(dx, dz) || 1;
-    pour = { idx: propIdx, t: 0, pivot, tx: dx, tz: dz, dx: dx / len, dz: dz / len, emit: 0, H: POUR_H[propIdx] };
+    pour = { idx: propIdx, t: 0, ts: performance.now(), lastT: 0, pivot, tx: dx, tz: dz, dx: dx / len, dz: dz / len, emit: 0, H: POUR_H[propIdx] };
     return true;
   }
 
@@ -353,7 +356,9 @@ export function createFoodSystem(rig, bus) {
       if (u.uPourIdx.value !== -1.0) u.uPourIdx.value = -1.0;
       return;
     }
-    pour.t += dt;
+    const prevT = pour.t;
+    pour.t = Math.min((performance.now() - pour.ts) * 0.001, POUR_DUR + 0.01);
+    const pdt = Math.max(0, pour.t - prevT);
     const ph = pour.t / POUR_DUR;
     if (ph >= 1.0) {
       pour = null;
@@ -378,7 +383,7 @@ export function createFoodSystem(rig, bus) {
     u.uPourTilt.value = tilt;
 
     if (ph > 0.5 && ph < 0.80) {
-      pour.emit += dt * 46;
+      pour.emit += pdt * 46;
       const n = Math.floor(pour.emit);
       if (n > 0) {
         pour.emit -= n;

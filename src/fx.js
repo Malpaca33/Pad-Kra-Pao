@@ -111,9 +111,9 @@ export function createFxSystem(scene, bus) {
         -0.06 - Math.random() * 0.05,
         (Math.random() - 0.5) * 0.03,
         color[0], color[1], color[2],
-        9 + Math.random() * 3,
-        0.45 + Math.random() * 0.15,
-        1.4
+        26 + Math.random() * 8,
+        0.55 + Math.random() * 0.2,
+        1.0
       );
     }
   }

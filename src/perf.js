@@ -102,6 +102,8 @@ export function createPerfManager({ rendererRig, rig, fx, audio, storage, fsm, c
         quality,
         dpr: rendererRig.getDprCap(),
         state: fsm.getState(),
+        plateOffsetX: rig.materials.porcelain.uniforms.uOffset.value.x,
+        steelOffsetX: rig.materials.steelPlate.uniforms.uOffset.value.x,
         domNodes: document.querySelectorAll('*').length,
         storage: storage.get()
       };
