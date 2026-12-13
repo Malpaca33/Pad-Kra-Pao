@@ -201,10 +201,11 @@ export function createHud({ storage, audio, bus }) {
   bus.on('hud:sticker', ({ label, gold, x, y }) => {
     if (!elSticker || !label) return;
     const w = window.innerWidth || 390;
-    const clampedX = Math.max(56, Math.min(w - 56, x));
-    const clampedY = Math.max(88, y);
     elSticker.textContent = label;
     elSticker.className = gold ? 'is-gold' : '';
+    const half = Math.ceil((elSticker.offsetWidth || 120) / 2) + 14;
+    const clampedX = Math.max(half, Math.min(w - half, x));
+    const clampedY = Math.max(88, y);
     elSticker.style.left = clampedX + 'px';
     elSticker.style.top = clampedY + 'px';
     void elSticker.offsetWidth;
