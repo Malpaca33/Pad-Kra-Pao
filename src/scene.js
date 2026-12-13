@@ -212,13 +212,18 @@ export function createSceneRig(decoded, quality) {
   const plateRadius = (ma.platePorcelain && ma.platePorcelain.radius) || 0.13;
   const steelAxes = (ma.plateSteel && ma.plateSteel.semiAxes) || [0.149, 0.113];
   const boxSize = (ma.curryBox && ma.curryBox.size) || [0.2, 0.055, 0.158];
+  const STEEL_SHIFT = new Vector3(0.08, 0, 0.06);
+  const CURRY_SHIFT = new Vector3(0, 0, -0.105);
+
   const platePorcPos = v3(ma.platePorcelain && ma.platePorcelain.pos, [-0.1803, 0, 0.0906]);
   const platePorcYaw = (ma.platePorcelain && ma.platePorcelain.yaw) || 0;
   const platePorcFloorY = (ma.platePorcelain && ma.platePorcelain.floorY) || 0.030;
-  const plateSteelPos = v3(ma.plateSteel && ma.plateSteel.pos, [0.1603, 0, 0.1431]);
+  const rawSteelPos = v3(ma.plateSteel && ma.plateSteel.pos, [0.1603, 0, 0.1431]);
+  const plateSteelPos = rawSteelPos.clone().add(STEEL_SHIFT);
   const plateSteelYaw = (ma.plateSteel && ma.plateSteel.yaw) || 0;
   const plateSteelFloorY = (ma.plateSteel && ma.plateSteel.floorY) || 0.019;
-  const curryBoxPos = v3(ma.curryBox && ma.curryBox.pos, [-0.03, 0, 0.4536]);
+  const rawCurryBoxPos = v3(ma.curryBox && ma.curryBox.pos, [-0.03, 0, 0.4536]);
+  const curryBoxPos = rawCurryBoxPos.clone().add(CURRY_SHIFT);
   const curryBoxYaw = (ma.curryBox && typeof ma.curryBox.yaw === 'number') ? ma.curryBox.yaw : -0.05;
 
   const spoonRestPos = v3(ma.spoonRest && ma.spoonRest.pos, [0.1716, 0, 0.6284]);
@@ -234,7 +239,7 @@ export function createSceneRig(decoded, quality) {
   );
 
   const yolk0 = v3(ma.yolkCenters && ma.yolkCenters[0], [-0.1997, 0.0637, 0.0879]);
-  const yolk1 = v3(ma.yolkCenters && ma.yolkCenters[1], [0.1079, 0.0737, 0.1359]);
+  const yolk1 = v3(ma.yolkCenters && ma.yolkCenters[1], [0.1079, 0.0737, 0.1359]).add(STEEL_SHIFT);
 
   const propsMeta = ma.props || {};
   const propStand = v3(propsMeta['1'] && propsMeta['1'].pivot, [0.268, 0, -0.245]);
@@ -328,6 +333,18 @@ export function createSceneRig(decoded, quality) {
   if (m.food_batch) {
     ensureAttr(foodGeo, 'aPortion', 10);
     foodGeo = splitPortionSeams(foodGeo);
+    const fPos = foodGeo.getAttribute('position');
+    const fPor = foodGeo.getAttribute('aPortion');
+    if (fPos && fPor) {
+      for (let i = 0; i < fPos.count; i++) {
+        if (fPor.getX(i) >= 99.5) {
+          fPos.setXYZ(i, fPos.getX(i) + STEEL_SHIFT.x, fPos.getY(i), fPos.getZ(i) + STEEL_SHIFT.z);
+        }
+      }
+      fPos.needsUpdate = true;
+      foodGeo.computeBoundingBox();
+      foodGeo.computeBoundingSphere();
+    }
   }
   const matFood = createFoodMaterial({ map: texFood });
   matFood.uniforms.uYolkCenter0.value.copy(yolk0);
@@ -338,7 +355,24 @@ export function createSceneRig(decoded, quality) {
   scene.add(meshFood);
 
   // 6. Yolk & Curry Gloss
-  if (m.yolk_curry_gloss) ensureAttr(m.yolk_curry_gloss, 'aPortion', 60);
+  if (m.yolk_curry_gloss) {
+    ensureAttr(m.yolk_curry_gloss, 'aPortion', 60);
+    const yPos = m.yolk_curry_gloss.getAttribute('position');
+    const yPor = m.yolk_curry_gloss.getAttribute('aPortion');
+    if (yPos && yPor) {
+      for (let i = 0; i < yPos.count; i++) {
+        const pVal = yPor.getX(i);
+        if (pVal >= 100.0) {
+          yPos.setXYZ(i, yPos.getX(i) + STEEL_SHIFT.x, yPos.getY(i), yPos.getZ(i) + STEEL_SHIFT.z);
+        } else if (pVal <= 55.0) {
+          yPos.setXYZ(i, yPos.getX(i) + CURRY_SHIFT.x, yPos.getY(i), yPos.getZ(i) + CURRY_SHIFT.z);
+        }
+      }
+      yPos.needsUpdate = true;
+      m.yolk_curry_gloss.computeBoundingBox();
+      m.yolk_curry_gloss.computeBoundingSphere();
+    }
+  }
   const matYolk = createYolkGlossMaterial({ map: texFood });
   matYolk.uniforms.uYolkCenter0.value.copy(yolk0);
   matYolk.uniforms.uYolkCenter1.value.copy(yolk1);
@@ -372,8 +406,8 @@ export function createSceneRig(decoded, quality) {
         oldC.push([cx, cy, cz]);
 
         // Pull outer centers slightly inward in box-local frame so 2x balls never clip sloped walls
-        const wx = cx - curryBoxPos.x;
-        const wz = cz - curryBoxPos.z;
+        const wx = cx - rawCurryBoxPos.x;
+        const wz = cz - rawCurryBoxPos.z;
         const lx = (wx * cosB - wz * sinB) * 0.84;
         const lz = (wx * sinB + wz * cosB) * 0.88;
         const nx = curryBoxPos.x + lx * cosB + lz * sinB;
@@ -485,6 +519,23 @@ export function createSceneRig(decoded, quality) {
   }
 
   // 14. Contact Shadows
+  if (m.contact_shadows) {
+    const sPos = m.contact_shadows.getAttribute('position');
+    if (sPos) {
+      for (let i = 0; i < sPos.count; i++) {
+        const sx = sPos.getX(i);
+        const sz = sPos.getZ(i);
+        const dxS = (sx - rawSteelPos.x) / (steelAxes[0] * 1.35);
+        const dzS = (sz - rawSteelPos.z) / (steelAxes[1] * 1.35);
+        if (dxS * dxS + dzS * dzS <= 1.0) {
+          sPos.setXYZ(i, sx + STEEL_SHIFT.x, sPos.getY(i), sz + STEEL_SHIFT.z);
+        } else if (Math.abs(sx - rawCurryBoxPos.x) <= boxSize[0] * 0.72 && Math.abs(sz - rawCurryBoxPos.z) <= boxSize[2] * 0.72) {
+          sPos.setXYZ(i, sx + CURRY_SHIFT.x, sPos.getY(i), sz + CURRY_SHIFT.z);
+        }
+      }
+      sPos.needsUpdate = true;
+    }
+  }
   const matShadows = createShadowMaterial({ map: texProps });
   const meshShadows = new Mesh(m.contact_shadows || new BufferGeometry(), matShadows);
   meshShadows.position.y = 0.0015;
