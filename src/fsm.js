@@ -73,8 +73,6 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   let pendingFlavor = { spicy: false, sour: false, milky: false };
   let teaseTimes = [];
   let snapTimer = 0;
-  let strokeFromBox = false;
-  let eatTimer = 0;
   let heistTimer = 0;
   let refuseCooldown = 0;
   const FLAVOR_TINT = { spicy: [0.88, 0.36, 0.16], sour: [0.72, 0.85, 0.30], milky: [1.0, 0.97, 0.90] };
@@ -265,6 +263,9 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   function lyingEats() {
     heistTimer = 0;
     heldFood = null;
+    scoopTarget = null;
+    scoopDistPx = 0;
+    scoopDwell = 0;
     food.setSpoonFoodVisual(null);
     food.triggerPropBounce(0);
     const up = anchors.propStand.clone();
@@ -558,13 +559,6 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
     dismissingCloseup = false;
     pointerDown = true;
-    {
-      const bx = anchors.curryBox;
-      const nearBox = Math.abs(e.ground.x - bx.x) < ((anchors.boxSize && anchors.boxSize[0]) || 0.2) * 0.5 + 0.08
-        && Math.abs(e.ground.z - bx.z) < ((anchors.boxSize && anchors.boxSize[2]) || 0.158) * 0.5 + 0.08;
-      const nearRest = Math.hypot(e.ground.x - anchors.spoonRest.x, e.ground.z - anchors.spoonRest.z) < 0.12;
-      strokeFromBox = nearBox || nearRest;
-    }
     // Do not teleport spoon on initial press; engage spoon smoothly once pointer drags
     spoonEngaged = Boolean(heldFood);
     if (spoonEngaged) {
@@ -591,8 +585,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
 
     if (e.movedMax < 6 * scale) return;
 
-    let hit = food.hitTestZone(e.ground);
-    if (hit && strokeFromBox && hit.zone !== 'curry') hit = null;
+    const hit = food.hitTestZone(e.ground);
     if (!spoonEngaged) {
       spoonEngaged = true;
       spoonFlyTimer = 0.08;
@@ -634,6 +627,7 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
         if (hit.foodType !== 'curry' && scoopDistPx >= needPx) {
           if (food.consumeScoop(hit)) {
             heldFood = makeHeld(hit.foodType, hit.plateKey);
+            scoopTarget = null;
             scoopDistPx = 0;
             scoopDwell = 0;
             if (state !== 'CHEWING') setState('CARRYING');
@@ -699,10 +693,10 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
   });
 
   bus.on('input:up', (e) => {
-    strokeFromBox = false;
     if (state === 'REFILL') return;
     pointerDown = false;
     spoonEngaged = false;
+    scoopTarget = null;
     scoopDistPx = 0;
     scoopDwell = 0;
 
@@ -813,6 +807,8 @@ export function createFsm({ rig, rendererRig, input, food, frog, fx, audio, stor
             audio.scoopBall();
             fx.burst('curry', spoonPos, 3);
           }
+          scoopTarget = null;
+          scoopDistPx = 0;
           scoopDwell = 0;
           if (state !== 'CHEWING') setState('CARRYING');
         }

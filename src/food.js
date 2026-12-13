@@ -244,7 +244,7 @@ export function createFoodSystem(rig, bus) {
     if (!hit) return false;
     if (hit.plateKey === 'curry') {
       const idx = hit.ballIdx >= 0 ? hit.ballIdx : curryBalls.indexOf(1);
-      if (idx < 0) return false;
+      if (idx < 0 || curryBalls[idx] < 0.5) return false;
       curryBalls[idx] = 0;
     } else {
       const p = plates[hit.plateIdx];
